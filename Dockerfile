@@ -5,6 +5,7 @@ RUN --mount=type=secret,id=ca,target=/etc/ssl/certs/ca-certificates.crt go mod d
 COPY *.go ./
 COPY lab/demo.html ./lab/
 COPY lab/console.html ./lab/
+COPY lab/enrollment.* ./lab/
 COPY cmd ./cmd
 COPY internal ./internal
 RUN go build -o /out/core . && go build -o /out/authority ./cmd/authority

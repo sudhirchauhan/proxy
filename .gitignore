@@ -2,3 +2,4 @@
 .homeshield/
 *.private.html
 .local-bin/
+android/build/

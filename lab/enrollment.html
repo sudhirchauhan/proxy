@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HomeShield · Household devices</title>
+<link rel="stylesheet" href="/enrollment.css">
+<script src="/enrollment.js" defer></script>
+</head>
+<body>
+<header><nav><b><svg width="31" height="36" viewBox="0 0 30 34" aria-hidden="true"><path fill="#12624e" d="M15 0L29 5V15Q29 27 15 34Q1 27 1 15V5Z"/><path stroke="white" stroke-width="3" fill="none" d="M8 15L13 20L22 10"/></svg>HomeShield</b>
+<span class="lab">Private DNS lab</span><button id="lock" class="light" hidden>Sign out</button></nav></header>
+<main>
+<section id="login" class="panel compact" hidden>
+<div class="art" aria-hidden="true">
+<svg width="230" height="128" viewBox="0 0 230 128" stroke-linejoin="round" stroke-linecap="round">
+<g stroke="#7db69e" fill="none" stroke-width="2" stroke-dasharray="4 6"><path d="M26 82 Q108 -52 203 88"/><path d="M34 89Q114 136 196 89"/></g>
+<g stroke="#165d50" stroke-width="3" fill="#fff"><rect x="73" y="34" width="86" height="63" rx="9"/><path d="M65 96h102v5q0 5-6 5H71q-6 0-6-5z"/><rect x="23" y="56" width="31" height="52" rx="6"/><rect x="178" y="60" width="41" height="47" rx="5"/></g>
+<path d="M108 21h13M36 101h5M196 100h6" stroke="#165d50" stroke-width="3"/>
+<path d="M116 47l18 6v13q0 12-18 20-18-8-18-20V53z" fill="#12624e"/><path d="M108 65l6 6 11-12" stroke="white" fill="none" stroke-width="3"/>
+</svg></div>
+<h1>Manage your devices</h1>
+<p>Sign in with your household key to add a device or replace its DNS settings.</p>
+<form id="unlock"><label for="secret">Household key</label><input required type="password" id="secret" autocomplete="off" placeholder="Paste your private key"><button>Sign in</button></form>
+</section>
+<section id="dashboard" hidden>
+<div class="top"><div><div class="kicker">My household</div><h1>Devices</h1><p id="summary"></p></div><button id="add">＋ Add device</button></div>
+<div class="panel list"><div id="rows"></div></div>
+<p class="small">Verified means the assigned DNS route passed a one-time check. It does not show current activity.</p>
+</section>
+<section id="join" class="panel compact" hidden>
+<div class="kicker">Device setup</div><h1>Set up this device</h1>
+<p>Use this invitation on one device. Choose how you want to connect.</p>
+<form id="claim">
+<label for="platform">Setup method</label>
+<select id="platform">
+<option value="android">Android · Private DNS</option>
+<option value="companion">Android · Companion app</option>
+<option value="browser">Browser · Secure DNS</option>
+<option value="apple">iPhone, iPad or Mac · DNS profile</option>
+<option value="openwrt">OpenWrt · Home router</option>
+</select>
+<p id="scope"></p>
+<aside>For prepared test devices only. The lab resolves synthetic names. Save your current DNS settings first.</aside>
+<button>Get settings</button>
+</form></section>
+<section id="setup" class="panel compact" hidden>
+<div class="kicker" id="profile"></div><h1 id="alias"></h1>
+<p>Keep these settings private. Save them before closing this page. Your link has been used.</p>
+<label id="endpointLabel" for="endpoint"></label>
+<textarea id="endpoint" readonly rows="4" spellcheck="false"></textarea>
+<button id="copy" class="light">Copy settings</button>
+<div id="router" hidden><label for="address">Lab gateway IPv4 address</label><input id="address" placeholder="192.168.1.10" inputmode="decimal" autocomplete="off"><p>Use the private gateway that forwards TCP 19443 to HomeShield.</p></div>
+<button id="download" hidden></button>
+<ol id="steps"></ol>
+<button id="verify">Check DNS</button>
+<p id="evidence" role="status"></p>
+<details><summary>Having trouble?</summary><p>Restore your previous DNS setting if connectivity fails. Confirm the lab route and certificate with your operator. A browser using its own DNS can bypass system settings.</p></details>
+</section>
+<p role="alert" id="error" hidden></p>
+<footer>HomeShield &nbsp;·&nbsp; Synthetic DNS trial</footer>
+</main>
+<dialog id="dialog">
+<div class="title"><h2 id="title"></h2><button class="light" id="close" aria-label="Close">×</button></div>
+<form id="create" hidden>
+<label for="name">Device name</label><input id="name" required maxlength="80" placeholder="Study tablet" autocomplete="off">
+<label for="policy">Protection profile</label><select id="policy"><option value="child">Child</option><option value="parent">Parent</option><option value="inherit">Household default</option></select>
+<p>Both profiles block test threats. Child also filters ad, tracker and restricted category samples.</p>
+<button>Generate setup link</button>
+</form>
+<div id="invite" hidden><p id="scan"></p>
+<img width="228" height="228" id="qr" alt="Scan this private invitation on the device you want to add">
+<p id="timer"></p><button id="share">Copy link</button><button class="light" id="again">Regenerate link</button>
+</div>
+<div id="manage" hidden><p id="desc"></p><label for="assignment">Protection profile</label><select id="assignment"><option value="parent">Parent</option><option value="child">Child</option><option value="inherit">Household default</option></select>
+<button class="light" id="assign">Save profile</button><button id="replace"></button><button id="remove" class="danger">Revoke access</button></div>
+<div id="confirm" hidden><p id="warning"></p><button class="danger" id="proceed"></button></div>
+<p role="alert" id="problem" hidden></p></dialog>
+</body></html>

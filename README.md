@@ -1,5 +1,7 @@
 # HomeShield DNS lab
 
+[Automated device enrollment](docs/ENROLLMENT.md) · Run `./lab/enroll.sh` for a disposable household with one-time QR setup and DNS checks.
+
 [M2 private lab and setup guide](docs/M2.md) · Run `./lab/run.sh private-test` to check per-device DoH and DoT isolation, rotation and revocation without starting the public demo.
 
 [Open the Singapore trial](https://homeshield-dns-lab.onrender.com/). This proof of concept exercises encrypted DNS and policy enforcement for two profiles. It has no account, billing, dashboard or query-history dependency.

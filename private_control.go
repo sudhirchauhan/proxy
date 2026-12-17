@@ -19,9 +19,10 @@ import (
 )
 
 type trial struct {
-	g     *gateway
-	dir   string
-	index atomic.Pointer[reg.Index]
+	operator sync.Mutex
+	g        *gateway
+	dir      string
+	index    atomic.Pointer[reg.Index]
 	// Single writer. DNS queries only need the immutable index.
 	state    reg.State
 	checksMu sync.Mutex
@@ -74,6 +75,12 @@ func (t *trial) control(listener net.Listener, lock *os.File) {
 	}
 }
 func (t *trial) operate(r reg.Request) (reg.Reply, error) {
+	t.operator.Lock()
+	defer t.operator.Unlock()
+	return t.operateLocked(r)
+}
+
+func (t *trial) operateLocked(r reg.Request) (reg.Reply, error) {
 	var out reg.Reply
 	if t.index.Load() == nil {
 		return out, errors.New("private DNS suspended after storage failure")

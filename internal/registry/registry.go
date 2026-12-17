@@ -7,10 +7,10 @@ import (
 	"encoding/base32"
 	"encoding/hex"
 	"errors"
-
 	"maps"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -22,10 +22,15 @@ type State struct {
 	Retired  map[string]uint64
 }
 type Home struct {
+	Access  string `json:",omitempty"`
 	Profile string
 	Deny    []string
 }
 type Device struct {
+	Invitation           string `json:",omitempty"`
+	Expires              int64  `json:",omitempty"`
+	Platform             string `json:",omitempty"`
+	Revoked              bool   `json:",omitempty"`
 	Home, Alias, Profile string
 	Deny                 []string
 	Keys                 map[string]Key
@@ -33,8 +38,10 @@ type Device struct {
 type Key struct {
 	Hash       string
 	Generation uint64
+	Verified   bool `json:",omitempty"`
 }
 type Binding struct {
+	Platform           string
 	Transport, Profile string
 	Deny               []string
 }
@@ -43,6 +50,7 @@ type Index struct {
 	Active   map[string]Binding
 }
 type Change struct {
+	Invitation, Platform                              string
 	Revision                                          uint64
 	Action, Home, ID, Alias, Profile, Transport, Hash string
 	Deny                                              []string
@@ -111,7 +119,14 @@ func (s State) Compile() (*Index, error) {
 	if s.Version != 1 || s.Revision == 0 || s.Homes == nil || s.Devices == nil || s.Retired == nil {
 		return nil, errors.New("invalid registry format")
 	}
+	used := map[string]bool{}
 	for id, h := range s.Homes {
+		if h.Access != "" {
+			if !hashPattern.MatchString(h.Access) || used[h.Access] {
+				return nil, errors.New("invalid household access")
+			}
+			used[h.Access] = true
+		}
 		if !idPattern.MatchString(id) || !profileOK(h.Profile) || !validList(h.Deny) {
 			return nil, errors.New("invalid household, profile or deny list")
 		}
@@ -124,6 +139,14 @@ func (s State) Compile() (*Index, error) {
 	aliases := map[string]bool{}
 	for id, d := range s.Devices {
 		h, ok := s.Homes[d.Home]
+		if d.Invitation != "" {
+			if !hashPattern.MatchString(d.Invitation) || used[d.Invitation] || d.Expires <= 0 || len(d.Keys) > 0 || d.Revoked {
+				return nil, errors.New("invalid pending enrollment")
+			}
+			used[d.Invitation] = true
+		} else if d.Expires != 0 || d.Revoked && len(d.Keys) != 0 {
+			return nil, errors.New("invalid device state")
+		}
 		if !ok || !idPattern.MatchString(id) || !profileOK(d.Effective(h)) || !validList(d.Deny) || d.Keys == nil {
 			return nil, errors.New("invalid device, profile or deny list")
 		}
@@ -137,7 +160,7 @@ func (s State) Compile() (*Index, error) {
 			if (t != "dot" && t != "doh") || !hashPattern.MatchString(k.Hash) || exists || s.Retired[k.Hash] != 0 || k.Generation == 0 || k.Generation > s.Revision {
 				return nil, errors.New("invalid, reused or retired key")
 			}
-			idx.Active[k.Hash] = Binding{t, d.Effective(h), append(append([]string{}, h.Deny...), d.Deny...)}
+			idx.Active[k.Hash] = Binding{d.Platform, t, d.Effective(h), append(append([]string{}, h.Deny...), d.Deny...)}
 		}
 	}
 	return idx, nil
@@ -160,17 +183,31 @@ func (s State) Apply(c Change) (State, error) {
 			return s, errors.New("household already exists")
 		}
 		n.Homes[c.Home] = Home{Profile: c.Profile}
+	case "access", "access-off":
+		h.Access = c.Hash
+		n.Homes[c.Home] = h
+		for id, dev := range n.Devices {
+			if dev.Home == c.Home && dev.Invitation != "" {
+				dev.Invitation = ""
+				dev.Expires = 0
+				n.Devices[id] = dev
+			}
+		}
 	case "default":
 		h.Profile = c.Profile
 		n.Homes[c.Home] = h
 	case "household-deny":
 		h.Deny = c.Deny
 		n.Homes[c.Home] = h
-	case "register":
+	case "register", "enroll":
 		if found {
 			return s, errors.New("device already exists")
 		}
-		n.Devices[c.ID] = Device{Home: c.Home, Alias: c.Alias, Profile: c.Profile, Keys: map[string]Key{}}
+		d = Device{Home: c.Home, Alias: c.Alias, Profile: c.Profile, Keys: map[string]Key{}}
+		if c.Action == "enroll" {
+			d.invite(c.Invitation)
+		}
+		n.Devices[c.ID] = d
 	default:
 		if !found || d.Home != c.Home {
 			return s, errors.New("device unavailable in this household")
@@ -181,7 +218,27 @@ func (s State) Apply(c Change) (State, error) {
 			d.Profile = c.Profile
 		case "device-deny":
 			d.Deny = c.Deny
-		case "issue", "rotate":
+		case "invite", "replace":
+			if len(d.Keys) > 0 && c.Action != "replace" {
+				return s, errors.New("rotate active credentials explicitly")
+			}
+			d.retire(n)
+			d.invite(c.Invitation)
+		case "verified":
+			k, ok := d.Keys[c.Transport]
+			if !ok || k.Hash != c.Hash {
+				return s, errors.New("inactive credential")
+			}
+			k.Verified = true
+			d.Keys[c.Transport] = k
+		case "issue", "rotate", "claim":
+			if c.Action == "claim" && (d.Invitation == "" || d.Invitation != c.Invitation || d.Expires <= time.Now().Unix()) {
+				return s, errors.New("invalid invitation")
+			}
+			d.Invitation = ""
+			d.Expires = 0
+			d.Revoked = false
+			d.Platform = c.Platform
 			old, active := d.Keys[c.Transport]
 			if active != (c.Action == "rotate") {
 				return s, errors.New("use issue for new settings or rotate for existing settings")
@@ -189,23 +246,46 @@ func (s State) Apply(c Change) (State, error) {
 			if active {
 				n.Retired[old.Hash] = n.Revision
 			}
-			d.Keys[c.Transport] = Key{c.Hash, n.Revision}
+			d.Keys[c.Transport] = Key{Hash: c.Hash, Generation: n.Revision}
 		case "revoke":
-			if len(d.Keys) == 0 {
-				return s, errors.New("no active settings")
-			}
-			for _, k := range d.Keys {
-				n.Retired[k.Hash] = n.Revision
-			}
-			clear(d.Keys)
+			d.retire(n)
+			d.Invitation = ""
+			d.Expires = 0
+			d.Revoked = true
 		default:
 			return s, errors.New("unknown device operation")
 		}
 		n.Devices[c.ID] = d
+	}
+	if c.Action == "assign" || c.Action == "device-deny" || c.Action == "default" || c.Action == "household-deny" {
+		for id, dev := range n.Devices {
+			if dev.Home != c.Home || c.ID != "" && id != c.ID {
+				continue
+			}
+			dev.Keys = maps.Clone(dev.Keys)
+			for tr, k := range dev.Keys {
+				k.Verified = false
+				dev.Keys[tr] = k
+			}
+			n.Devices[id] = dev
+		}
 	}
 	_, err := n.Compile()
 	if err != nil {
 		return s, err
 	}
 	return n, nil
+}
+
+func (d *Device) invite(hash string) {
+	d.Invitation = hash
+	d.Expires = time.Now().Add(15 * time.Minute).Unix()
+	d.Revoked = false
+	d.Platform = ""
+}
+func (d *Device) retire(s State) {
+	for _, k := range d.Keys {
+		s.Retired[k.Hash] = s.Revision
+	}
+	clear(d.Keys)
 }

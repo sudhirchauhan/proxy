@@ -30,6 +30,16 @@ cd "$tmp"
 days=1
 if [[ ${1:-} == web ]]; then days=365; fi
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout key.pem -out cert.pem -days "$days" -subj /CN=home.test -addext 'subjectAltName=DNS:*.home.test'
+if [[ $mode == private ]]; then
+  if [[ -n ${LAB_CERT:-} || -n ${LAB_KEY:-} ]]; then
+    cp -- "$LAB_CERT" cert.pem
+    cp -- "$LAB_KEY" key.pem
+  fi
+  if [[ -z ${PROFILE_CERT:-} && -z ${PROFILE_KEY:-} ]]; then
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout signer.key -out signer.crt -days 1 -subj "/CN=HomeShield Lab Test Signer"
+    export PROFILE_CERT="$tmp/signer.crt" PROFILE_KEY="$tmp/signer.key"
+  fi
+fi
 ./authority &
 pids+=($!)
 for i in {1..50}; do [[ -s anchor.key ]] && break; sleep .05; done

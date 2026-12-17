@@ -17,6 +17,7 @@ import (
 const usage = `device [-dir PRIVATE_DIR] [-dry-run | -yes] COMMAND
   init | status | validate
   household add parent|child
+  access HOME PATH.token | access-off HOME
   register HOME "Device alias" parent|child|inherit
   default HOME parent|child
   assign HOME DEVICE parent|child|inherit
@@ -91,6 +92,15 @@ func run(dir string, yes, dry bool, a []string) error {
 	case c.Action == "household" && n == 3 && a[1] == "add":
 		c.Home = registry.ID()
 		c.Profile = a[2]
+	case c.Action == "access" && n == 3:
+		c.Home = a[1]
+		selector = registry.Selector()
+		c.Hash = registry.Digest("manager:" + selector)
+		if !registry.Private(filepath.Dir(a[2])) || filepath.Ext(a[2]) != ".token" {
+			return errors.New("use a new .token file in a private directory")
+		}
+	case c.Action == "access-off" && n == 2:
+		c.Home = a[1]
 	case c.Action == "register" && n == 4:
 		c.Home = a[1]
 		c.ID = registry.ID()
@@ -149,6 +159,9 @@ func run(dir string, yes, dry bool, a []string) error {
 	if c.Action == "revoke" || c.Action == "rotate" {
 		fmt.Println("Old settings will stop working. Restore previous DNS first for voluntary removal.")
 	}
+	if c.Action == "access" || c.Action == "access-off" {
+		fmt.Println("This replaces household web access and cancels pending invitations.")
+	}
 	if dry {
 		fmt.Println("Preview only. No changes made.")
 		return nil
@@ -163,6 +176,24 @@ func run(dir string, yes, dry bool, a []string) error {
 		if !input.Scan() || input.Text() != want {
 			return errors.New("cancelled")
 		}
+	}
+	if c.Action == "access" {
+		f, err := os.OpenFile(a[2], os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+		if err != nil {
+			return errors.New("cannot create new access file")
+		}
+		_, err = f.WriteString(selector)
+		if err == nil {
+			err = f.Sync()
+		}
+		if ce := f.Close(); err != nil || ce != nil {
+			return errors.New("could not save household access")
+		}
+		if err = commit(dir, c, "", ""); err != nil {
+			return err
+		}
+		fmt.Println("Open https://dns.home.test:19443/household and use the private key file.")
+		return nil
 	}
 	if guide != "" {
 		staged, e := stageGuide(guide, selector, c.Transport, d.Alias, d.Effective(next.Homes[c.Home]))

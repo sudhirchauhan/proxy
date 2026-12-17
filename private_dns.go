@@ -61,6 +61,16 @@ func (t *trial) answer(transport, selector string, q *dns.Msg) (*dns.Msg, int) {
 	}
 	v := q.Question[0]
 	n := strings.ToLower(v.Name)
+	// dnscrypt-proxy probes the root and a random negative name before
+	// accepting a DoH endpoint. Neither probe may leave the private resolver.
+	if b.Platform == "openwrt" && transport == "doh" && v.Qclass == dns.ClassINET && v.Qtype == dns.TypeNS {
+		if n == "." {
+			return fail(dns.RcodeRefused, 200)
+		}
+		if label, zone, _ := strings.Cut(n, "."); len(label) == 16 && zone == "test.dnscrypt." && valid([]string{label}) {
+			return fail(dns.RcodeNameError, 200)
+		}
+	}
 	if v.Qclass != dns.ClassINET || (v.Qtype != dns.TypeA && v.Qtype != dns.TypeAAAA) || (!strings.HasSuffix(n, ".test.") && !strings.HasSuffix(n, ".fixture.")) || !valid([]string{strings.TrimSuffix(n, ".")}) {
 		return fail(dns.RcodeRefused, 403)
 	}
@@ -101,6 +111,10 @@ func (t *trial) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.TLS == nil || r.TLS.ServerName != "dns.home.test" || (r.Host != "dns.home.test" && r.Host != "dns.home.test:19443") {
 		w.WriteHeader(403)
+		return
+	}
+	if !strings.HasPrefix(r.URL.Path, "/d/") {
+		t.enrollmentHTTP(w, r)
 		return
 	}
 	path := strings.Split(r.URL.Path, "/")
