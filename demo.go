@@ -58,6 +58,8 @@ func serveDemo(port string) {
 		}
 		w.Write([]byte("ok"))
 	})
+	ids := devices()
+	mux.HandleFunc("GET /feeds", feedStatus)
 	slots := make(chan struct{}, 16)
 	mux.HandleFunc("/{id}/dns-query", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
@@ -86,14 +88,25 @@ func serveDemo(port string) {
 			return
 		}
 		question := q.Question[0]
-		// Only fixed lab records may reach dnsdist. Never relay client metadata.
+		real := true
 		switch strings.ToLower(question.Name) {
 		case "school.test.", "social.test.", "ads.test.", "upi.test.", "adult.test.", "tracker.test.", "gambling.test.", "phishing.test.", "malware.test.":
+			real = false
+		case "example.com.", "www.google-analytics.com.", "www.npci.org.in.":
 		default:
-			w.WriteHeader(403)
-			return
+			if r.Method != "POST" || !publicName(question.Name) || !authorized(ids, r.Header.Get("Authorization"), id) {
+				w.WriteHeader(403)
+				return
+			}
 		}
-		if question.Qtype != dns.TypeA || question.Qclass != dns.ClassINET {
+		if real {
+			l := live.Load()
+			if l == nil || time.Since(l.Updated) > 48*time.Hour {
+				w.WriteHeader(503)
+				return
+			}
+		}
+		if (question.Qtype != dns.TypeA && !(real && question.Qtype == dns.TypeAAAA)) || question.Qclass != dns.ClassINET {
 			w.WriteHeader(403)
 			return
 		}
@@ -104,7 +117,7 @@ func serveDemo(port string) {
 			w.WriteHeader(429)
 			return
 		}
-		clean := new(dns.Msg).SetQuestion(question.Name, dns.TypeA)
+		clean := new(dns.Msg).SetQuestion(question.Name, question.Qtype)
 		clean.Id = q.Id
 		out, e := send(id, clean)
 		if e != nil {

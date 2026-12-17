@@ -7,28 +7,30 @@
 <main><header><svg width="30" height="34" viewBox="0 0 30 34"><path fill="#12624e" d="M15 0L29 5V15Q29 27 15 34Q1 27 1 15V5Z"/><path stroke="white" stroke-width="3" fill="none" d="M8 15L13 20L22 10"/></svg>HomeShield <small> / DNS lab</small></header>
 <h1>Compare two DNS profiles</h1><p>Run the same lookup as a parent and a child. Your device settings stay unchanged.</p>
 <section><label for="domain">Test domain</label><form><select id="domain">
-<option>ads.test</option><option>school.test</option><option>upi.test</option><option>tracker.test</option><option>malware.test</option><option>phishing.test</option><option>gambling.test</option><option>adult.test</option><option>social.test</option>
-</select><button>Run lookup</button></form>
+<optgroup label="Live domains"><option>example.com</option><option>www.google-analytics.com</option><option>www.npci.org.in</option></optgroup><optgroup label="Synthetic controls"><option selected>ads.test</option><option>school.test</option><option>upi.test</option><option>tracker.test</option><option>malware.test</option><option>phishing.test</option><option>gambling.test</option><option>adult.test</option><option>social.test</option>
+</optgroup></select><button>Run lookup</button></form>
 <article aria-live="polite"><div id="parent">Parent<strong>Ready</strong><code></code></div><div id="child">Child<strong>Ready</strong><code></code></div></article>
 <output></output></section>
-<footer>Only synthetic domains are available. The child profile restricts social.test from 9 pm to 7 am IST. Both profiles block the phishing and malware samples.</footer></main>
+<section><b>Measure this connection</b><p>Run 20 sequential DNS lookups for example.com from this browser to Singapore. Repeat on Wi-Fi and mobile data.</p><button id="bench">Run benchmark</button><p id="stats" role="status"></p></section>
+<footer><p id="feeds">Checking live feeds…</p>Live queries resolve names only. No sites are opened. .test entries are synthetic. The child profile restricts social.test from 9 pm to 7 am IST. Both profiles block the phishing and malware samples.</footer></main>
 <script>
 const form=document.querySelector('form'),domain=document.querySelector('select'),button=document.querySelector('button')
-async function lookup(id,name){
+async function lookup(id,name,measure=false){
  const card=document.getElementById(id),result=card.querySelector('strong'),detail=card.querySelector('code')
- result.textContent='Checking…';detail.textContent=''
+ if(!measure){result.textContent='Checking…';detail.textContent=''}
  const packet=[0,0,1,0,0,1,0,0,0,0,0,0]
  for(const part of name.split('.'))packet.push(part.length,...new TextEncoder().encode(part))
  packet.push(0,0,1,0,1)
  try{
  const response=await fetch('/'+id+'/dns-query',{method:'POST',headers:{'Content-Type':'application/dns-message'},body:new Uint8Array(packet)})
- if(!response.ok)throw Error()
+ if(!response.ok)throw Error(response.status===503?'Feeds pending':'Check failed')
  const a=new Uint8Array(await response.arrayBuffer()),rcode=a[3]&15
  if(a.length<12||!(a[2]&128)||!(rcode===3||rcode===0&&a[7]))throw Error()
- result.textContent=rcode?'Blocked':'Allowed'
+ if(measure)return rcode===0
+ result.textContent=rcode?(name.endsWith('.test')?'Blocked':'NXDOMAIN'):'Allowed'
  result.style.color=rcode?'#a63f21':'#12624e'
- detail.textContent=rcode?'NXDOMAIN':a.slice(-4).join('.')
- }catch{result.textContent='Retry';detail.textContent='Check failed'}
+ detail.textContent=rcode?'No DNS address':'NOERROR'
+ }catch(e){if(!measure){result.textContent='Retry';detail.textContent=e.message||'Check failed'}return false}
 }
 form.onsubmit=async event=>{
  event.preventDefault();domain.disabled=button.disabled=true
@@ -38,4 +40,28 @@ form.onsubmit=async event=>{
 }
 domain.onchange=()=>form.requestSubmit()
 form.requestSubmit()
+const feeds=document.querySelector('#feeds')
+async function refresh(){
+ try{
+ const l=await (await fetch('/feeds')).json()
+ if(l){feeds.textContent='HaGeZi · '+l.threats.toLocaleString()+' threat entries · '+l.privacy.toLocaleString()+' ad and tracker entries · downloaded '+new Date(l.updated).toLocaleString();return}
+ }catch{}
+ feeds.textContent='Waiting for live feeds. Synthetic checks are available.'
+ setTimeout(refresh,15000)
+}
+refresh()
+const bench=document.querySelector('#bench'),stats=document.querySelector('#stats')
+bench.onclick=async()=>{
+ bench.disabled=true
+ const times=[]
+ for(let i=0;i<20;i++){
+ stats.textContent='Testing '+(i+1)+' / 20'
+ const start=performance.now()
+ if(await lookup('parent','example.com',true))times.push(performance.now()-start)
+ }
+ times.sort((a,b)=>a-b)
+ const percentile=p=>Math.round(times[Math.ceil(times.length*p)-1])
+ stats.textContent=times.length+' / 20 succeeded'+(times.length?' · median '+percentile(.5)+' ms · p95 '+percentile(.95)+' ms':'')
+ bench.disabled=false
+}
 </script></html>

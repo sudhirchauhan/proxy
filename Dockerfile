@@ -7,7 +7,7 @@ COPY lab/demo.html ./lab/
 COPY cmd ./cmd
 RUN go build -o /out/core . && go build -o /out/authority ./cmd/authority
 FROM debian:trixie-slim
-RUN apt-get update && apt-get install -y --no-install-recommends dnsdist unbound openssl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends dnsdist unbound openssl ca-certificates dns-root-data && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /out/ /app/bin/
 COPY --chown=10001:10001 lab ./lab

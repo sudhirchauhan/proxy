@@ -145,6 +145,9 @@ func matches(name string, list []string) bool {
 
 func (s *snapshot) blocked(p profile, domain string, now time.Time) bool {
 	n := strings.TrimSuffix(strings.ToLower(domain), ".")
+	if l := live.Load(); l != nil && l.Threat.matches(n) {
+		return true
+	}
 	if s.feed["malware"].matches(n) || s.feed["phishing"].matches(n) || matches(n, p.Block) {
 		return true
 	}
@@ -160,6 +163,9 @@ func (s *snapshot) blocked(p profile, domain string, now time.Time) bool {
 		}
 	}
 	for _, c := range p.Categories {
+		if l := live.Load(); l != nil && (c == "ads" || c == "tracker") && l.Privacy.matches(n) {
+			return true
+		}
 		if s.feed[c].matches(n) {
 			return true
 		}
@@ -219,6 +225,7 @@ func main() {
 	}
 	g.current.Store(s)
 	if port := os.Getenv("DEMO_PORT"); port != "" {
+		go updateLoop()
 		go serveDemo(port)
 	}
 	for id, port := range map[string]int{"parent": 15351, "child": 15352} {

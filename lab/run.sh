@@ -24,7 +24,12 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout key
 ./authority &
 pids+=($!)
 for i in {1..50}; do [[ -s anchor.key ]] && break; sleep .05; done
-unbound -d -c "$root/lab/unbound.conf" &
+config="$root/lab/unbound.conf"
+if [[ ${1:-} == web && -r /usr/share/dns/root.key ]]; then
+  sed '/^server:/a\  trust-anchor-file: "/usr/share/dns/root.key"' "$config" > unbound.conf
+  config="$tmp/unbound.conf"
+fi
+unbound -d -c "$config" &
 pids+=($!)
 if [[ ${1:-} == web ]]; then export DEMO_PORT="${PORT:-10000}"; fi
 ./core -dir "$tmp" &
