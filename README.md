@@ -1,16 +1,35 @@
 # HomeShield DNS lab
 
-This local proof of concept exercises encrypted DNS and policy enforcement for two synthetic devices. It has no account, billing, dashboard or query-history dependency.
+[Open the Singapore trial](https://homeshield-dns-lab.onrender.com/). This proof of concept exercises encrypted DNS and policy enforcement for two profiles. It has no account, billing, dashboard or query-history dependency.
 ## Try the browser demo on Render
 
 Use **New → Blueprint** in the Render dashboard and choose the repository containing render.yaml. Review the free Singapore web service before deploying. The Docker image starts the lab and binds the single public HTTP listener to Render's PORT. Render handles HTTPS. Health checks use /healthz and exercise a real lab lookup. Allow time for the initial build and free service cold starts.
 
 Open the assigned HTTPS URL. The page compares two DNS-over-HTTPS POST responses for the selected sample. Try ads.test (parent allowed, child blocked), school.test (both allowed) and phishing.test (both blocked). The browser sends DNS packets only for the selected test name. No device settings need changing.
 
-The demo accepts GET and POST on /parent/dns-query and /child/dns-query. Only the listed synthetic A records are allowed. Other domains return HTTP 403. Do not configure it as your everyday DNS server. Android Private DNS requires a separate public DoT endpoint, which this Render web service does not expose. The signed DNSSEC fixtures are only tested locally. Restart the demo before the internal one-year TLS certificate expires.
+The demo accepts GET and POST on /parent/dns-query and /child/dns-query. Public queries cover the listed synthetic A records and three real names. Other public internet names require authenticated POST. Do not configure it as your everyday DNS server. Android Private DNS requires a separate public DoT endpoint, which this Render web service does not expose. The signed DNSSEC fixtures are only tested locally. Restart the demo before the internal one-year TLS certificate expires.
 
 To reproduce the web service locally, run `docker build -t homeshield-demo .` and `docker run --rm -p 127.0.0.1:10000:10000 homeshield-demo`. Visit port 10000 on your machine.
 
+
+## Live filters and device access
+
+Web mode downloads [HaGeZi](https://github.com/hagezi/dns-blocklists) TIF Mini (threats for both profiles) and Multi LIGHT (ads and tracking for Child) over HTTPS on startup and every eight hours. Check [source licensing](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE) before commercial use. The live lists complement the synthetic fixtures. Adult, gambling and social rules still use test data.
+
+The service checks entry counts, domain syntax, control names and unexpectedly large drops before switching both lists together. A failed update retries after ten minutes. The last good pair stays in memory until restart. Live web lookups return 503 until the first download succeeds or if the last successful download is older than 48 hours. /feeds shows download time and counts. This does not verify publisher freshness or a detached signature.
+
+### Provision a test client
+
+1. Run `go run ./cmd/device child /private/path/phone.token` on a trusted machine in the checkout. Use a unique file for every device. Choose parent or child. The command creates a mode-0600 random credential and prints only a JSON mapping of its SHA-256 digest to the profile.
+2. Merge the new mapping into the existing DEVICE_HASHES JSON object in Render Environment. Save and redeploy. Never place the token itself in Git, a URL or that mapping. To revoke, remove its digest, redeploy and confirm HTTP 403 on a non-demo name. This registry loads at startup. Existing replicas can accept an old token until replaced.
+3. Use a DoH client capable of sending an Authorization Bearer header with the token. POST application/dns-message to the matching profile path. Only A and AAAA questions are supported for real names. The public sample names remain available without credentials. The token selects one profile and does not authenticate the physical device. Keep tokens private.
+4. Verify the child configuration with `python3 lab/check-live.py https://homeshield-dns-lab.onrender.com --child-token /private/path/phone.token`. Omit the flag for public checks. The script checks wrong-profile denial, IPv4 and IPv6 records. It refuses redirects.
+
+### Trial from India
+
+On an Android browser, compare www.google-analytics.com (Parent resolves, Child returns NXDOMAIN) and www.npci.org.in (both should resolve). The test looks up names without visiting those sites. NXDOMAIN alone cannot distinguish an upstream negative answer from filtering. Run the benchmark once on broadband and once with Wi-Fi off. Note city, carrier, network type, successes, median and p95. It measures 20 browser round trips including HTTPS to Singapore. Results stay on screen. This does not test system Private DNS or other apps.
+
+For real recursion, the Docker service uses Unbound with Debian root trust anchors. Its network must allow direct outbound DNS and HTTPS feed access. Environments restricting outbound DNS may return SERVFAIL despite passing synthetic tests. Keep the trial separate from everyday browsing.
 
 ## Run
 
@@ -42,7 +61,7 @@ The expected results are 192.0.2.3 and NXDOMAIN. The automated suite uses Go and
 
 ## How it works
 
-dnsdist selects a dedicated backend socket for each TLS hostname or HTTP path. Its plaintext listener on 15350 refuses queries. Go evaluates an immutable snapshot on every request and checks CNAME targets on return. Allowed queries go to Unbound over TCP on 15353. Unbound serves local test records and queries a private signed authority on UDP 15354 for fixture names. The trust anchor only covers that zone. Use synthetic names only. Other names may trigger external recursion.
+dnsdist selects a dedicated backend socket for each TLS hostname or HTTP path. Its plaintext listener on 15350 refuses queries. Go evaluates an immutable snapshot on every request and checks CNAME targets on return. Allowed queries go to Unbound over TCP on 15353. Unbound serves local test records and queries a private signed authority on UDP 15354 for fixture names. The generated anchor covers only that zone. Docker web mode also loads the public root key. Use synthetic names only. Other names may trigger external recursion.
 
 The service polls policy.json and feed.json once a second. Use atomic file replacement. Rules use lowercase ASCII DNS names without trailing dots. Threat and explicit blocks take priority, then IST quiet hours, exact allows and category restrictions. Lists match the name and its subdomains. Set the child profile's revoked field to true to refuse its next queries after reload. The previous validated feed stays in memory on a bad update. Startup requires valid files.
 
@@ -51,8 +70,8 @@ The test exercises HTTP/2 GET and POST, shared HTTPS hostname with distinct path
 ## Before a field trial
 
 - Replace the two predictable test identifiers and per-device ports with scalable, revocable provisioning. Local clients can reach the internal ports directly. Keep all listeners private.
-- Configure public DNSSEC trust anchors, certificate renewal, abuse controls, redundant endpoints and durable signed revisions. The local test keys expire. Never publish this lab as a resolver.
-- Review commercial feed rights and implement authenticated fetching. The sample lists are synthetic. Automatic local reload does not download live threat intelligence.
+- Validate ongoing root key rotation, certificate renewal, abuse controls, redundant endpoints and durable signed revisions. The local test keys expire. Never publish this lab as a resolver.
+- Review commercial feed rights, add provenance checks and persist validated feeds across restarts.
 - Test Android, OpenWrt, network changes and failover on Indian broadband and mobile networks.
 
 ## Verification and design
