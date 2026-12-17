@@ -1,5 +1,7 @@
 # HomeShield DNS lab
 
+[Start the M2 trial](docs/TRIAL.md) · Run `./lab/enroll.sh --browser` on a Linux desktop to open an isolated Chromium session and compare two device policies.
+
 [Automated device enrollment](docs/ENROLLMENT.md) · Run `./lab/enroll.sh` for a disposable household with one-time QR setup and DNS checks.
 
 [M2 private lab and setup guide](docs/M2.md) · Run `./lab/run.sh private-test` to check per-device DoH and DoT isolation, rotation and revocation without starting the public demo.

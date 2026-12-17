@@ -109,7 +109,24 @@ func (t *trial) answer(transport, selector string, q *dns.Msg) (*dns.Msg, int) {
 
 func (t *trial) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if r.TLS == nil || r.TLS.ServerName != "dns.home.test" || (r.Host != "dns.home.test" && r.Host != "dns.home.test:19443") {
+	if t.hostedHost != "" {
+		if r.Method == "GET" && r.URL.Path == "/healthz" {
+			if !t.healthy() {
+				w.WriteHeader(503)
+				return
+			}
+			w.WriteHeader(200)
+			return
+		}
+		if r.Host != t.hostedHost || r.Header.Get("X-Forwarded-Proto") != "https" {
+			w.WriteHeader(403)
+			return
+		}
+		if r.Method == "GET" && r.URL.Path == "/" {
+			http.Redirect(w, r, "/household", http.StatusFound)
+			return
+		}
+	} else if r.TLS == nil || r.TLS.ServerName != "dns.home.test" || (r.Host != "dns.home.test" && r.Host != "dns.home.test:19443") {
 		w.WriteHeader(403)
 		return
 	}

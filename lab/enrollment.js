@@ -1,6 +1,7 @@
 'use strict'
 const $ = id => document.getElementById(id)
 const originURL = location.origin
+const hosted=location.host!=='dns.home.test:19443'
 let invite = location.hash.slice(1)
 history.replaceState(null,'',location.pathname)
 let manager='', credential='', current, selected, sharing, action, expires, timer
@@ -85,7 +86,11 @@ function deviceRow(d){
 }
 async function refresh(){
   const data=await api('devices',manager)
-  if(current&&data.Revision<current.Revision)return
+  if(current&&data.Revision<current.Revision){
+    if(hosted)location.replace('/household')
+    return
+  }
+  if(current&&data.Revision===current.Revision&&JSON.stringify(current.Devices)===JSON.stringify(data.Devices))return
   current=data
   $('rows').replaceChildren(...data.Devices.map(deviceRow))
   const n=data.Devices.length
@@ -200,6 +205,7 @@ on('claim',async()=>{
     $('download').hidden=false
     $('download').textContent=platform==='apple'?'Download signed profile':'Download router configuration'
   }
+  $('preview').hidden=platform!=='browser'
   show('setup')
 },'submit')
 on('copy',()=>copy($('endpoint').value,'copy'))
@@ -251,10 +257,46 @@ on('verify',async()=>{
     $('evidence').textContent='Unable to verify both lookups. Check your DNS settings and retry.'
   }catch(e){$('evidence').textContent='Check incomplete.';throw e}
 })
+// Exercise the issued URL directly without pretending the OS has adopted it.
+async function sample(endpoint,name){
+  const wire=[0,0,1,0,0,1,0,0,0,0,0,0]
+  for(const label of name.split('.'))wire.push(label.length,...new TextEncoder().encode(label))
+  wire.push(0,0,1,0,1)
+  const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/dns-message'},
+    body:new Uint8Array(wire),cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(9000)})
+  if(res.status===403)throw new Error('These DNS settings are no longer active.')
+  if(!res.ok||res.headers.get('Content-Type')!=='application/dns-message')throw new Error('DNS endpoint unavailable. Retry later.')
+  const msg=new Uint8Array(await res.arrayBuffer())
+  if(msg.length>=12&&(msg[2]&128)){
+    if((msg[3]&15)===3)return 'Blocked'
+    if((msg[3]&15)===0&&(msg[6]||msg[7]))return 'Allowed'
+  }
+  throw new Error('Unexpected DNS response. Retry later.')
+}
+on('testEndpoint',async()=>{
+  const output=$('samples')
+  output.replaceChildren()
+  for(const name of ['school.test','phishing.test','ads.test']){
+    const row=document.createElement('li')
+    row.textContent=name+' · '+await sample($('endpoint').value,name)
+    output.append(row)
+  }
+})
+if(hosted){
+  document.querySelector('.lab').textContent='Hosted DNS trial'
+  $('notice').hidden=false
+  $('join').querySelector('p').textContent='Use this invitation once to get a private DNS-over-HTTPS URL.'
+  for(const option of Array.from($('platform').options))if(option.value!=='browser')option.remove()
+  notes.browser='Try sample lookups here without changing your DNS settings.'
+  steps.browser=['Test the endpoint below. Child blocks ads.test. Parent allows it.',
+    'Optional route check only on a dedicated test browser. Save the original DNS settings, then enter this URL as the custom secure DNS provider.',
+    'Return to check the browser route, then restore your original settings. Ordinary websites may be unreachable during the check.']
+  $('verify').textContent='Check browser DNS route'
+}
 if(location.pathname==='/enroll'){
   show('join')
   $('claim').querySelector('button').id='claimButton'
-  $('platform').value=/Android/i.test(navigator.userAgent)?'android':/iPhone|iPad|Macintosh/i.test(navigator.userAgent)?'apple':'browser'
+  $('platform').value=hosted?'browser':/Android/i.test(navigator.userAgent)?'android':/iPhone|iPad|Macintosh/i.test(navigator.userAgent)?'apple':'browser'
   updateScope()
   if(!/^[a-z2-7]{52}$/.test(invite)){$('claim').hidden=true;problem('Use the complete setup link or request a new one.')}
 }else show('login')

@@ -19,10 +19,11 @@ import (
 )
 
 type trial struct {
-	operator sync.Mutex
-	g        *gateway
-	dir      string
-	index    atomic.Pointer[reg.Index]
+	hostedHost string
+	operator   sync.Mutex
+	g          *gateway
+	dir        string
+	index      atomic.Pointer[reg.Index]
 	// Single writer. DNS queries only need the immutable index.
 	state    reg.State
 	checksMu sync.Mutex
@@ -110,10 +111,21 @@ func (t *trial) operateLocked(r reg.Request) (reg.Reply, error) {
 			t.index.Store(nil)
 			return out, errors.New("storage failure, DNS suspended until recovery")
 		}
+		// Editing one device must not cancel another device's enrollment.
+		// Carry a check forward only if its credential and policy are unchanged.
+		t.checksMu.Lock()
+		prev := t.index.Load()
+		now := time.Now()
+		for nonce, check := range t.checks {
+			binding, ok := idx.Active[check.hash]
+			if !ok || !now.Before(check.until) || !reflect.DeepEqual(prev.Active[check.hash], binding) {
+				delete(t.checks, nonce)
+				continue
+			}
+			check.rev = idx.Revision
+		}
 		t.state = next
 		t.index.Store(idx)
-		t.checksMu.Lock()
-		clear(t.checks)
 		t.checksMu.Unlock()
 		t.limitMu.Lock()
 		for key := range t.limits {

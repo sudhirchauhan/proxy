@@ -11,6 +11,7 @@
 <header><nav><b><svg width="31" height="36" viewBox="0 0 30 34" aria-hidden="true"><path fill="#12624e" d="M15 0L29 5V15Q29 27 15 34Q1 27 1 15V5Z"/><path stroke="white" stroke-width="3" fill="none" d="M8 15L13 20L22 10"/></svg>HomeShield</b>
 <span class="lab">Private DNS lab</span><button id="lock" class="light" hidden>Sign out</button></nav></header>
 <main>
+<aside id="notice" hidden>Hosted trial · Use test names only. Devices and invitations disappear on restart. This service resolves lab names only.</aside>
 <section id="login" class="panel compact" hidden>
 <div class="art" aria-hidden="true">
 <svg width="230" height="128" viewBox="0 0 230 128" stroke-linejoin="round" stroke-linecap="round">
@@ -52,6 +53,11 @@
 <button id="copy" class="light">Copy settings</button>
 <div id="router" hidden><label for="address">Lab gateway IPv4 address</label><input id="address" placeholder="192.168.1.10" inputmode="decimal" autocomplete="off"><p>Use the private gateway that forwards TCP 19443 to HomeShield.</p></div>
 <button id="download" hidden></button>
+<div id="preview" hidden>
+<button id="testEndpoint">Test endpoint</button>
+<ul id="samples" role="status"></ul>
+<p class="small">These lookups go directly to your device URL. Only a successful browser DNS check marks a device as verified.</p>
+</div>
 <ol id="steps"></ol>
 <button id="verify">Check DNS</button>
 <p id="evidence" role="status"></p>

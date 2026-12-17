@@ -125,6 +125,10 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
             else:
                 check_router(client, path)
         if platform == "browser":
+            client.click("#testEndpoint")
+            client.wait_for_selector("#samples li:nth-child(3)")
+            assert client.locator("#samples li").all_text_contents() == [
+                "school.test · Allowed", "phishing.test · Blocked", "ads.test · Blocked"]
             client.goto("about:blank")
             client.goto(link)
             client.click("#claim button")

@@ -141,6 +141,9 @@ func TestEnrollment(t *testing.T) {
 	if !strings.Contains(post("result", key, finish, 200), "false") {
 		t.Fatal("only one probe received")
 	}
+	// A simultaneous enrollment in a different household must not erase
+	// the first probe or invalidate this credential.
+	post("devices", other, enrollmentRequest{Revision: server.state.Revision, Alias: "Other device", Profile: "parent"}, 200)
 	probe(start.Nonce+".probe.phishing.test", 3)
 	if !strings.Contains(post("result", key, finish, 200), "true") {
 		t.Fatal("check failed")

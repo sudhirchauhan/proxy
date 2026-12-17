@@ -73,7 +73,7 @@ func (t *trial) enrollmentHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://*.check.test https://*.probe.phishing.test; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-	if r.URL.RawPath != "" || r.URL.RawQuery != "" || r.Host != "dns.home.test:19443" {
+	if r.URL.RawPath != "" || r.URL.RawQuery != "" || "https://"+r.Host != t.origin() {
 		w.WriteHeader(404)
 		return
 	}
@@ -95,7 +95,7 @@ func (t *trial) enrollmentHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	if o := r.Header.Get("Origin"); o != "" && o != enrollmentOrigin {
+	if o := r.Header.Get("Origin"); o != "" && o != t.origin() {
 		w.WriteHeader(403)
 		return
 	}
@@ -150,6 +150,9 @@ func (t *trial) enroll(method, path, token string, in enrollmentRequest) (any, i
 		return err
 	}
 	if method == "POST" && path == "/api/claim" {
+		if t.hostedHost != "" && in.Platform != "browser" {
+			return nil, 400
+		}
 		tr := "doh"
 		switch in.Platform {
 		case "android":
@@ -168,7 +171,7 @@ func (t *trial) enroll(method, path, token string, in enrollmentRequest) (any, i
 			if apply(c) != nil {
 				return nil, 409
 			}
-			endpoint := enrollmentOrigin + "/d/" + selector + "/dns-query"
+			endpoint := t.origin() + "/d/" + selector + "/dns-query"
 			if tr == "dot" {
 				endpoint = selector + ".home.test"
 			}
@@ -274,7 +277,7 @@ func (t *trial) enroll(method, path, token string, in enrollmentRequest) (any, i
 	}
 	secret := reg.Selector()
 	c.Invitation = reg.Digest("invite:" + secret)
-	link := enrollmentOrigin + "/enroll#" + secret
+	link := t.origin() + "/enroll#" + secret
 	png, err := qrcode.Encode(link, qrcode.Medium, 384)
 	if err != nil {
 		return nil, 500

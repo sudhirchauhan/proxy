@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
 mode=${1:-}
+manager_key=${TRIAL_MANAGER_KEY:-}
+unset TRIAL_MANAGER_KEY
 if [[ $mode == private ]]; then
   state=$(realpath "${2:-.homeshield}")
   [[ -f "$state/registry.json" ]] || { echo "Run device init first" >&2; exit 1; }
@@ -48,7 +50,7 @@ if [[ ${1:-} == web && -r /usr/share/dns/root.key ]]; then
   sed '/^server:/a\  trust-anchor-file: "/usr/share/dns/root.key"' "$config" > unbound.conf
   config="$tmp/unbound.conf"
 fi
-if [[ $mode == private || $mode == private-test ]]; then
+if [[ $mode == private || $mode == private-test || $mode == hosted ]]; then
   kill -0 "${pids[0]}"
   # No Internet recursion or DNSSEC key-tag probes outside the fixture zone.
   printf '\nserver:\n  local-zone: "." refuse\n  local-zone: "fixture." transparent\n  trust-anchor-signaling: no\n  verbosity: 0\n' >> private.conf
@@ -64,6 +66,13 @@ if [[ $mode == private-test ]]; then
   cd "$root"
   PRIVATE_LAB="$tmp" go test -race -count=1 -run '^TestPrivateLab$' -v .
   exit
+fi
+if [[ $mode == hosted ]]; then
+  TRIAL_MANAGER_KEY="$manager_key" ./core -dir "$tmp" -hosted &
+  pids+=($!)
+  unset manager_key
+  wait -n
+  exit 1
 fi
 if [[ $mode == private ]]; then
   ./core -dir "$tmp" -private "$state" &

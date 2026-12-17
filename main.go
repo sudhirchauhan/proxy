@@ -227,6 +227,7 @@ func (g *gateway) resolve(s *snapshot, p profile, r *dns.Msg) *dns.Msg {
 func main() {
 	dir := flag.String("dir", "lab", "directory containing feed and policy")
 	private := flag.String("private", "", "owner-only M2 registry directory")
+	hosted := flag.Bool("hosted", false, "disposable HTTPS trial behind Render's edge")
 	flag.Parse()
 	g := gateway{upstream: "127.0.0.1:15353"}
 	s, e := load(*dir)
@@ -234,6 +235,12 @@ func main() {
 		log.Fatal(e)
 	}
 	g.current.Store(s)
+	if *hosted {
+		if *private != "" {
+			log.Fatal("choose one trial mode")
+		}
+		log.Fatal(serveHosted(&g, *dir))
+	}
 	if *private != "" {
 		if err := startPrivate(&g, *private, *dir); err != nil {
 			log.Fatal(err)
