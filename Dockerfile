@@ -10,6 +10,6 @@ FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends dnsdist unbound openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /out/ /app/bin/
-COPY lab ./lab
+COPY --chown=10001:10001 lab ./lab
 USER 10001:10001
 CMD ["bash","lab/run.sh","web"]
