@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: homeshield-dns-lab
+    runtime: docker
+    region: singapore
+    plan: free
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"

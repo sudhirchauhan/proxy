@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HomeShield · DNS lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef5f1;color:#102e30;font:16px/1.5 system-ui}main{max-width:770px;margin:auto;padding:6vh 18px}header{display:flex;align-items:center;gap:10px;font-weight:750}small{color:#496560}h1{font-size:clamp(30px,6vw,46px);line-height:1.08;letter-spacing:-.045em;margin:40px 0 8px}p{color:#496560}section{background:white;border:1px solid #dce7df;border-radius:22px;padding:clamp(16px,4vw,30px);margin:28px 0 16px;box-shadow:0 8px 30px #14393708}form,article{display:flex;gap:12px;flex-wrap:wrap}button,select{font:inherit;padding:13px;border-radius:10px;cursor:pointer}select{flex:2;border:1px solid #96afa8;background:white;color:inherit}button{flex:1;background:#12624e;color:white;border:none;font-weight:650}button:disabled{opacity:.65}div{flex:1;padding:18px;background:#f2f6f5;border-radius:13px;min-width:126px}strong{display:block;font-size:clamp(19px,4vw,27px);margin:12px 0}code{font-size:12px}label{display:block;font-weight:600;margin-bottom:9px}article{margin:22px 0}output{font-size:14px;color:#48605b}footer{font-size:14px;color:#496560}
+</style>
+<main><header><svg width="30" height="34" viewBox="0 0 30 34"><path fill="#12624e" d="M15 0L29 5V15Q29 27 15 34Q1 27 1 15V5Z"/><path stroke="white" stroke-width="3" fill="none" d="M8 15L13 20L22 10"/></svg>HomeShield <small> / DNS lab</small></header>
+<h1>Compare two DNS profiles</h1><p>Run the same lookup as a parent and a child. Your device settings stay unchanged.</p>
+<section><label for="domain">Test domain</label><form><select id="domain">
+<option>ads.test</option><option>school.test</option><option>upi.test</option><option>tracker.test</option><option>malware.test</option><option>phishing.test</option><option>gambling.test</option><option>adult.test</option><option>social.test</option>
+</select><button>Run lookup</button></form>
+<article aria-live="polite"><div id="parent">Parent<strong>Ready</strong><code></code></div><div id="child">Child<strong>Ready</strong><code></code></div></article>
+<output></output></section>
+<footer>Only synthetic domains are available. The child profile restricts social.test from 9 pm to 7 am IST. Both profiles block the phishing and malware samples.</footer></main>
+<script>
+const form=document.querySelector('form'),domain=document.querySelector('select'),button=document.querySelector('button')
+async function lookup(id,name){
+ const card=document.getElementById(id),result=card.querySelector('strong'),detail=card.querySelector('code')
+ result.textContent='Checking…';detail.textContent=''
+ const packet=[0,0,1,0,0,1,0,0,0,0,0,0]
+ for(const part of name.split('.'))packet.push(part.length,...new TextEncoder().encode(part))
+ packet.push(0,0,1,0,1)
+ try{
+ const response=await fetch('/'+id+'/dns-query',{method:'POST',headers:{'Content-Type':'application/dns-message'},body:new Uint8Array(packet)})
+ if(!response.ok)throw Error()
+ const a=new Uint8Array(await response.arrayBuffer()),rcode=a[3]&15
+ if(a.length<12||!(a[2]&128)||!(rcode===3||rcode===0&&a[7]))throw Error()
+ result.textContent=rcode?'Blocked':'Allowed'
+ result.style.color=rcode?'#a63f21':'#12624e'
+ detail.textContent=rcode?'NXDOMAIN':a.slice(-4).join('.')
+ }catch{result.textContent='Retry';detail.textContent='Check failed'}
+}
+form.onsubmit=async event=>{
+ event.preventDefault();domain.disabled=button.disabled=true
+ document.querySelector('output').textContent=domain.value+' · DNS over HTTPS'
+ await Promise.all(['parent','child'].map(id=>lookup(id,domain.value)))
+ domain.disabled=button.disabled=false
+}
+domain.onchange=()=>form.requestSubmit()
+form.requestSubmit()
+</script></html>

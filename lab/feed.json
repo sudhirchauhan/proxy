@@ -1,0 +1,9 @@
+{
+  "malware":["malware.test"],
+  "phishing":["phishing.test"],
+  "ads":["ads.test"],
+  "tracker":["tracker.test"],
+  "adult":["adult.test"],
+  "gambling":["gambling.test"],
+  "social":["social.test"]
+}

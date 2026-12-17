@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+tmp=$(mktemp -d)
+pids=()
+cleanup() {
+  for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+  wait || true
+  rm -rf -- "$tmp"
+}
+trap cleanup EXIT
+if [[ -x bin/core ]]; then
+  cp bin/core bin/authority "$tmp/"
+else
+  go build -o "$tmp/core" .
+  go build -o "$tmp/authority" ./cmd/authority
+fi
+cp lab/*.json "$tmp/"
+cd "$tmp"
+days=1
+if [[ ${1:-} == web ]]; then days=365; fi
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout key.pem -out cert.pem -days "$days" -subj /CN=home.test -addext 'subjectAltName=DNS:*.home.test'
+./authority &
+pids+=($!)
+for i in {1..50}; do [[ -s anchor.key ]] && break; sleep .05; done
+unbound -d -c "$root/lab/unbound.conf" &
+pids+=($!)
+if [[ ${1:-} == web ]]; then export DEMO_PORT="${PORT:-10000}"; fi
+./core -dir "$tmp" &
+pids+=($!)
+dnsdist -C "$root/lab/dnsdist.conf" --supervised --disable-syslog &
+pids+=($!)
+sleep 2
+for pid in "${pids[@]}"; do kill -0 "$pid"; done
+cd "$root"
+if [[ ${1:-} == test ]]; then
+  LAB="$tmp" go test -count=1 -v .
+else
+  echo "Local DNS lab in $tmp (Ctrl+C to stop)"
+  wait -n
+  exit 1
+fi
