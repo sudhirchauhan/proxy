@@ -1,1 +1,4 @@
 *.token
+.homeshield/
+*.private.html
+.local-bin/

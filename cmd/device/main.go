@@ -10,7 +10,7 @@ import (
 	"os"
 )
 
-func main() {
+func legacy() {
 	if len(os.Args) != 3 || (os.Args[1] != "parent" && os.Args[1] != "child") {
 		log.Fatal("usage: device parent|child PATH.token")
 	}

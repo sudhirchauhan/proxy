@@ -226,6 +226,7 @@ func (g *gateway) resolve(s *snapshot, p profile, r *dns.Msg) *dns.Msg {
 
 func main() {
 	dir := flag.String("dir", "lab", "directory containing feed and policy")
+	private := flag.String("private", "", "owner-only M2 registry directory")
 	flag.Parse()
 	g := gateway{upstream: "127.0.0.1:15353"}
 	s, e := load(*dir)
@@ -233,13 +234,19 @@ func main() {
 		log.Fatal(e)
 	}
 	g.current.Store(s)
-	if port := os.Getenv("DEMO_PORT"); port != "" {
-		go updateLoop()
-		go serveDemo(port, &g)
-	}
-	for id, port := range map[string]int{"parent": 15351, "child": 15352} {
-		handler := dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) { _ = w.WriteMsg(g.answer(id, r)) })
-		go func() { log.Fatal(dns.ListenAndServe(fmt.Sprintf("127.0.0.1:%d", port), "tcp", handler)) }()
+	if *private != "" {
+		if err := startPrivate(&g, *private, *dir); err != nil {
+			log.Fatal(err)
+		}
+	} else {
+		if port := os.Getenv("DEMO_PORT"); port != "" {
+			go updateLoop()
+			go serveDemo(port, &g)
+		}
+		for id, port := range map[string]int{"parent": 15351, "child": 15352} {
+			handler := dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) { _ = w.WriteMsg(g.answer(id, r)) })
+			go func() { log.Fatal(dns.ListenAndServe(fmt.Sprintf("127.0.0.1:%d", port), "tcp", handler)) }()
+		}
 	}
 	failed := false
 	for range time.Tick(time.Second) {

@@ -2,6 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
+mode=${1:-}
+if [[ $mode == private ]]; then
+  state=$(realpath "${2:-.homeshield}")
+  [[ -f "$state/registry.json" ]] || { echo "Run device init first" >&2; exit 1; }
+fi
 tmp=$(mktemp -d)
 pids=()
 cleanup() {
@@ -10,7 +15,11 @@ cleanup() {
   rm -rf -- "$tmp"
 }
 trap cleanup EXIT
-if [[ -x bin/core ]]; then
+trap "exit 130" INT TERM
+if [[ $mode == private-test && -z ${M2_BENCH:-} ]]; then
+  go build -race -o "$tmp/core" .
+  go build -o "$tmp/authority" ./cmd/authority
+elif [[ -x bin/core && $mode != private-test ]]; then
   cp bin/core bin/authority "$tmp/"
 else
   go build -o "$tmp/core" .
@@ -29,9 +38,32 @@ if [[ ${1:-} == web && -r /usr/share/dns/root.key ]]; then
   sed '/^server:/a\  trust-anchor-file: "/usr/share/dns/root.key"' "$config" > unbound.conf
   config="$tmp/unbound.conf"
 fi
+if [[ $mode == private || $mode == private-test ]]; then
+  kill -0 "${pids[0]}"
+  # No Internet recursion or DNSSEC key-tag probes outside the fixture zone.
+  printf '\nserver:\n  local-zone: "." refuse\n  local-zone: "fixture." transparent\n  trust-anchor-signaling: no\n  verbosity: 0\n' >> private.conf
+  cat "$config" private.conf > local.conf
+  config="$tmp/local.conf"
+fi
 unbound -d -c "$config" &
 pids+=($!)
 if [[ ${1:-} == web ]]; then export DEMO_PORT="${PORT:-10000}"; fi
+if [[ $mode == private-test ]]; then
+  sleep .2
+  for pid in "${pids[@]}"; do kill -0 "$pid"; done
+  cd "$root"
+  PRIVATE_LAB="$tmp" go test -race -count=1 -run '^TestPrivateLab$' -v .
+  exit
+fi
+if [[ $mode == private ]]; then
+  ./core -dir "$tmp" -private "$state" &
+  pids+=($!)
+  sleep 1
+  for pid in "${pids[@]}"; do kill -0 "$pid"; done
+  echo "Private lab on loopback only. DoH 19443, DoT 19530. Test certificate $tmp/cert.pem"
+  wait -n
+  exit
+fi
 ./core -dir "$tmp" &
 pids+=($!)
 dnsdist -C "$root/lab/dnsdist.conf" --supervised --disable-syslog &

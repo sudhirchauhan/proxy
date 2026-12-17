@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>HomeShield · Private setup guide</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e3f3eb;color:#102e30;font:17px/1.52 system-ui}
+main{max-width:620px;margin:auto;padding:32px 16px}header{color:#12624e;font-weight:750;margin-bottom:24px}
+article{background:white;padding:clamp(18px,5vw,35px);border-radius:24px}
+h1{font-size:32px;letter-spacing:-1px;margin:0;overflow-wrap:anywhere}
+h2{font-size:21px;margin:24px 0 8px}
+small{color:#496560}code{background:#f0f6f3;border-radius:12px;padding:14px;display:block;overflow-wrap:anywhere;user-select:all}
+button{font:inherit;font-weight:600;border:0;color:white;background:#12624e;border-radius:12px;width:100%;padding:14px;margin:14px 0;cursor:pointer}
+:focus-visible{outline:3px solid #934500;outline-offset:3px}
+aside{background:#fff2d9;color:#754407;border-radius:12px;padding:16px;margin:16px 0}
+li{margin:9px 0}ol{padding-left:24px}summary{cursor:pointer;font-weight:650}
+</style>
+<main><header>HomeShield &nbsp; / &nbsp; Private DNS lab</header>
+<article><h1>{{.Alias}}</h1><small>Profile at issue · {{.Profile}} &nbsp; / &nbsp; Verification required</small>
+<p>Keep this guide private. Anyone with these settings can use this policy. Save your current DNS setting before you start.</p>
+<h2>{{if .Android}}Android Private DNS hostname{{else}}Browser DNS over HTTPS URL{{end}}</h2>
+<code id="value" tabindex="0">{{.Endpoint}}</code>
+<button id="copy">Copy {{if .Android}}hostname{{else}}URL{{end}}</button><output role="status"></output>
+<ol><li>Use a prepared lab client only. Ask the operator to confirm the private route and certificate first.</li>
+{{if .Android}}<li>Search Android Settings for Private DNS. Choose provider hostname, paste the hostname and save. Requires TCP 853 forwarding to lab port 19530.</li>
+<li>Use the system resolver for the operator’s two fresh checks. Repeat after a network change.</li>
+{{else}}<li>Choose a custom secure DNS provider, paste the entire URL and select encrypted-only mode.</li>
+<li>Run the operator’s two fresh checks in this browser. Other apps may use different DNS.</li>{{end}}</ol>
+<aside><b>Cannot verify DNS?</b> Restore your previous setting and confirm connectivity. Check Wi-Fi sign-in and ask the operator to retry. Restore the previous setting before voluntary removal.</aside>
+<details lang="hi"><summary>हिंदी में निर्देश</summary>
+<p>ये सेटिंग निजी रखें। पहले अपनी मौजूदा DNS सेटिंग लिख लें। केवल तैयार किए गए परीक्षण डिवाइस पर इस्तेमाल करें।</p>
+<p>{{if .Android}}Android सेटिंग में Private DNS खोलें। प्रदाता का होस्टनाम चुनें, ऊपर दिया नाम पेस्ट करें और सेव करें। फ़ोन के DNS से जाँच करें।{{else}}ब्राउज़र में सुरक्षित DNS के लिए कस्टम प्रदाता चुनें। पूरा URL पेस्ट करें और केवल एन्क्रिप्टेड मोड चुनें। इसी ब्राउज़र से जाँच करें।{{end}}</p>
+<p>ऑपरेटर के साथ दोनों जाँच करें। अगर कनेक्शन नहीं बनता या आप सेवा हटाना चाहते हैं तो पिछली DNS सेटिंग वापस लगाएँ।</p></details>
+</article></main>
+<script>
+document.querySelector('button').onclick=async()=>{
+ const status=document.querySelector('output'), field=document.querySelector('code')
+ try{await navigator.clipboard.writeText(field.textContent);status.textContent='Copied. Clear your clipboard after setup.'}
+ catch{const range=document.createRange();range.selectNodeContents(field);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);status.textContent='Text selected. Use your device’s Copy command.'}
+}
+</script></html>

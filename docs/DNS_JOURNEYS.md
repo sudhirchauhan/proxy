@@ -1,5 +1,7 @@
 # HomeShield DNS user journeys
 
+[Run the M2 private lab](M2.md) · Journeys 1, 2, 3 and 8 have operator commands and synthetic tests. Native client checks require a prepared device.
+
 [Product requirements](PRD.md) · [Engineering plan](IMPLEMENTATION_PLAN.md) · [All four boards](dns/overview.jpg)
 
 These scenarios describe the proposed India trial. A household member changes settings on their own device. A trusted operator issues configurations and edits rules locally. The illustrated cards represent instructions, native settings, one-time checks and local command results. They do not require a customer account, history service or management portal. All .example addresses are fictional. Never paste them into a real device.
