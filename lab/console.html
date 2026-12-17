@@ -13,7 +13,7 @@
 <nav id="nav"></nav>
 <section hidden id="secret"><h2>Private DNS-over-HTTPS URL</h2><p>Copy this once. Anyone with the URL can use this device profile. Your DNS client and hosting provider may record URLs. Keep it private.</p><input id="endpoint" aria-label="Private URL" readonly><div class="row"><button id="copy" class="primary">Copy URL</button><button id="verify">Verify endpoint</button><button id="hide">Dismiss</button></div><output id="verified"></output></section>
 <div id="Overview">
-<section><h2>Protection overview</h2><div class="grid" id="metrics"></div><p>Malware and phishing protection is always on. Category settings apply to devices sharing a profile. The public lab keeps its own example policies.</p><button data-go="Devices" class="primary">Manage devices</button></section>
+<section><h2>Protection overview</h2><div class="grid" id="metrics"></div><p>Malware and phishing protection is always on. Category settings apply to devices sharing a profile. The public lab keeps its own example policies.</p><button data-go="Devices" class="primary">Manage devices</button> <button id="export">Export settings</button><p><small>Exports profiles and device names only. Reissue private URLs after a database loss.</small></p></section>
 <section><h2>Threat intelligence</h2><p id="fresh"></p><div id="counts" class="grid"></div><button id="refresh">Update feeds now</button> <small>HaGeZi · automatic updates every 8 hours while running</small></section>
 </div>
 <div hidden id="Devices"><section><h2>Connect a device</h2><p>Use a nickname. Each device gets its own private URL.</p><form id="add" class="row"><input id="alias" aria-label="Device name" class="grow" placeholder="Study tablet" maxlength="60" required><select id="newProfile" aria-label="Device profile"><option value="child">Child</option><option value="parent">Parent</option></select><button class="primary">Create URL</button></form></section>
@@ -48,6 +48,7 @@ function show(name){
  if(name!=='Policies')dirty=false
  tabs.forEach((t,i)=>{$(t).hidden=t!==name;$('nav').children[i].classList.toggle('active',t===name)})
  if(name==='Policies'&&!dirty)edit()
+ if(name!=='Devices')hide()
  notice('')
 }
 for(const t of tabs)$('nav').append(button(t,()=>show(t)))
@@ -61,6 +62,13 @@ function run(fn){return async e=>{e?.preventDefault();const b=e?.submitter||e?.c
  try{notice('');await fn()}catch(err){notice(err.message)}finally{if(b)b.disabled=false}}}
 $('unlock').onsubmit=run(async()=>{key=$('key').value.trim();$('key').value='';const r=await api('read');$('login').hidden=true;$('app').hidden=$('logout').hidden=false;paint(r);show('Overview')})
 $('logout').onclick=()=>location.reload()
+$('export').onclick=()=>{
+ const data={profiles:state.Profiles,devices:Object.values(state.Devices).map(({Name,Profile})=>({Name,Profile}))}
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+ a.download='homeshield-settings-'+state.Revision+'.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
 function tile(label,value){const el=node('div',label,'tile');el.append(node('strong',value));return el}
 function paint(r){
  state=r.State
@@ -118,7 +126,7 @@ $('edit').onsubmit=run(async()=>{
 })
 $('test').onsubmit=run(async()=>{
  $('result').textContent='Checking…'
- const r=await api('test',{Domain:$('domain').value,Profile:$('testProfile').value})
+ let r;try{r=await api('test',{Domain:$('domain').value,Profile:$('testProfile').value})}catch(e){$('result').textContent='Lookup unavailable';throw e}
  $('result').textContent=r.Blocked?'Blocked by profile · '+r.Code:r.Code+' · '+(r.Addresses||['No address returned']).join(', ')
 })
 </script></html>

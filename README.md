@@ -1,6 +1,19 @@
 # HomeShield DNS lab
 
 [Open the Singapore trial](https://homeshield-dns-lab.onrender.com/). This proof of concept exercises encrypted DNS and policy enforcement for two profiles. It has no account, billing, dashboard or query-history dependency.
+## DNS management
+
+Open [the console](https://homeshield-dns-lab.onrender.com/console). In the Render service Environment tab, reveal **ADMIN_KEY**, copy it into the operator field and unlock. Keep the key private. Lock the console when done. Changing the operator key requires a service redeploy.
+
+1. In Devices, choose Child or Parent and create a URL. Copy the private URL immediately. The server retains its digest only. The path is a bearer credential that can appear in hosting and client logs. Never share it or paste it into a public tool.
+2. Select Verify endpoint for a real example.com lookup. Configure a custom DoH client using Setup. This verifies the endpoint separately from installation on a device.
+3. In Policies, change a category, bedtime in IST, exact exception or blocked suffix. Save to apply it to every managed device on the selected profile. Mandatory threat rules, explicit blocks and bedtime override exceptions. Ads and trackers use one combined feed.
+4. In Tester, enter a hostname and select a saved profile. Try ads.test before and after changing the combined filter. Device URLs and the tester use the same policy engine and Unbound directly. The public comparison and legacy bearer endpoints retain their fixed profiles through dnsdist.
+5. Switch profiles without replacing the URL. Rotate a lost credential, or revoke it to remove the device. New requests with invalid credentials return 403. Previously cached answers can persist.
+6. Overview shows resolver health, entry counts, download time and manual feed refresh. Export settings downloads a human-readable snapshot without secrets or hashes. Recreate profiles and issue fresh URLs manually after database loss.
+
+The single-instance console uses ADMIN_KEY (at least 32 random characters) and DATABASE_URL (PostgreSQL with TLS). Without a key administrative calls are denied. Without a database the operator sees a temporary-storage warning. Keep one replica. Database revisions guard conflicting saves and runtime state is held in memory between writes. The current Singapore free database expires **16 January 2027**. Export or migrate before expiry. Failed database startup prevents the configured service from starting. The Blueprint alone does not provision these two settings.
+
 ## Try the browser demo on Render
 
 Use **New → Blueprint** in the Render dashboard and choose the repository containing render.yaml. Review the free Singapore web service before deploying. The Docker image starts the lab and binds the single public HTTP listener to Render's PORT. Render handles HTTPS. Health checks use /healthz and exercise a real lab lookup. Allow time for the initial build and free service cold starts.
@@ -14,9 +27,9 @@ To reproduce the web service locally, run `docker build -t homeshield-demo .` an
 
 ## Live filters and device access
 
-Web mode downloads [HaGeZi](https://github.com/hagezi/dns-blocklists) TIF Mini (threats for both profiles) and Multi LIGHT (ads and tracking for Child) over HTTPS on startup and every eight hours. Check [source licensing](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE) before commercial use. The live lists complement the synthetic fixtures. Adult, gambling and social rules still use test data.
+Web mode downloads [HaGeZi](https://github.com/hagezi/dns-blocklists) TIF Mini (mandatory threats), Multi LIGHT (ads and tracking), NSFW, Gambling Mini and Social over HTTPS on startup and every eight hours. Check [source licensing](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE) before commercial use. The live lists complement the synthetic fixtures. Category decisions include both live lists and local test fixtures.
 
-The service checks entry counts, domain syntax, control names and unexpectedly large drops before switching both lists together. A failed update retries after ten minutes. The last good pair stays in memory until restart. Live web lookups return 503 until the first download succeeds or if the last successful download is older than 48 hours. /feeds shows download time and counts. This does not verify publisher freshness or a detached signature.
+The service checks entry counts, domain syntax, control names and unexpectedly large drops before switching both lists together. A failed update retries after ten minutes. The last good set stays in memory until restart. Live web lookups return 503 until the first download succeeds or if the last successful download is older than 48 hours. /feeds shows download time and counts. This does not verify publisher freshness or a detached signature.
 
 ### Provision a test client
 
