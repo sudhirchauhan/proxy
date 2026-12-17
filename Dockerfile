@@ -4,6 +4,7 @@ COPY go.mod go.sum ./
 RUN --mount=type=secret,id=ca,target=/etc/ssl/certs/ca-certificates.crt go mod download
 COPY *.go ./
 COPY lab/demo.html ./lab/
+COPY lab/console.html ./lab/
 COPY cmd ./cmd
 RUN go build -o /out/core . && go build -o /out/authority ./cmd/authority
 FROM debian:trixie-slim

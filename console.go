@@ -1,0 +1,348 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	_ "embed"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	_ "github.com/lib/pq"
+	"github.com/miekg/dns"
+)
+
+//go:embed lab/console.html
+var consoleHTML []byte
+
+type device struct{ Name, Profile, Hash string }
+type settings struct {
+	Revision int
+	Profiles map[string]profile
+	Devices  map[string]device
+}
+type console struct {
+	mu          sync.RWMutex
+	state       settings
+	db          *sql.DB
+	key         string
+	g           *gateway
+	slots       chan struct{}
+	lastRefresh time.Time
+}
+
+func (c *console) open(url string) error {
+	if url == "" {
+		return nil
+	}
+	db, err := sql.Open("postgres", url)
+	if err != nil {
+		return err
+	}
+	db.SetMaxOpenConns(2)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	_, err = db.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS dns_settings (id integer PRIMARY KEY, revision integer NOT NULL, config jsonb NOT NULL)")
+	if err != nil {
+		return err
+	}
+	raw, _ := json.Marshal(c.state)
+	_, err = db.ExecContext(ctx, "INSERT INTO dns_settings VALUES (1,0,$1) ON CONFLICT DO NOTHING", string(raw))
+	if err != nil {
+		return err
+	}
+	var data []byte
+	if err = db.QueryRowContext(ctx, "SELECT config FROM dns_settings WHERE id=1").Scan(&data); err != nil {
+		return err
+	}
+	c.db = db
+	var saved settings
+	if err = json.Unmarshal(data, &saved); err != nil {
+		return err
+	}
+	c.state = saved
+	return nil
+}
+
+func mountConsole(m *http.ServeMux, g *gateway) {
+	c := &console{key: os.Getenv("ADMIN_KEY"), g: g, slots: make(chan struct{}, 32)}
+	c.state = settings{Profiles: g.current.Load().devices, Devices: map[string]device{}}
+	if err := c.open(os.Getenv("DATABASE_URL")); err != nil {
+		log.Fatal("settings store unavailable")
+	}
+	m.HandleFunc("GET /console", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(consoleHTML)
+	})
+	m.HandleFunc("POST /manage", c.manage)
+	m.HandleFunc("/d/{token}/dns-query", c.doh)
+}
+
+func digest(t string) string { v := sha256.Sum256([]byte(t)); return hex.EncodeToString(v[:]) }
+func randomID(n int) string {
+	v := make([]byte, n)
+	if _, err := rand.Read(v); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(v)
+}
+
+type change struct {
+	Action, ID, Name, Profile, Domain string
+	Revision                          int
+	Policy                            profile
+}
+
+func validPolicy(p profile) bool {
+	if p.Revoked || len(p.Block)+len(p.AllowExact) > 500 {
+		return false
+	}
+	for _, list := range [][]string{p.Block, p.AllowExact} {
+		for _, n := range list {
+			if !valid([]string{n}) || !strings.Contains(n, ".") {
+				return false
+			}
+		}
+	}
+	for _, a := range p.AllowExact {
+		if matches(a, p.Block) {
+			return false
+		}
+	}
+	for _, cat := range p.Categories {
+		if !slices.Contains([]string{"adult", "gambling", "social", "ads", "tracker"}, cat) {
+			return false
+		}
+	}
+	if q := p.Quiet; q != nil {
+		if q.Category != "social" || q.Start == q.End {
+			return false
+		}
+		for _, t := range []string{q.Start, q.End} {
+			if _, err := time.Parse("15:04", t); err != nil || len(t) != 5 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Serialize writes and publish only after the database accepted this revision.
+func (c *console) apply(ctx context.Context, x change) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if x.Revision != c.state.Revision {
+		return "", errors.New("Settings changed. Reload before editing.")
+	}
+	data, _ := json.Marshal(c.state)
+	var next settings
+	if err := json.Unmarshal(data, &next); err != nil {
+		return "", errors.New("Invalid settings")
+	}
+	d, exists := next.Devices[x.ID]
+	token := ""
+	if x.Profile != "child" && x.Profile != "parent" {
+		return "", errors.New("Select a profile")
+	}
+	switch x.Action {
+	case "policy":
+		if !validPolicy(x.Policy) {
+			return "", errors.New("Check domains, rule conflicts and schedule times.")
+		}
+		next.Profiles[x.Profile] = x.Policy
+	case "add", "assign", "rotate", "revoke":
+		if x.Action != "add" && !exists {
+			return "", errors.New("Device unavailable")
+		}
+		if x.Action == "add" {
+			if len(next.Devices) >= 100 || strings.TrimSpace(x.Name) == "" || len(x.Name) > 80 {
+				return "", errors.New("Check device name or 100-device limit")
+			}
+			x.ID = randomID(12)
+			d = device{Name: strings.TrimSpace(x.Name), Profile: x.Profile}
+		}
+		if x.Action == "assign" {
+			d.Profile = x.Profile
+		}
+		if x.Action == "add" || x.Action == "rotate" {
+			token = randomID(32)
+			d.Hash = digest(token)
+		}
+		if x.Action == "revoke" {
+			delete(next.Devices, x.ID)
+		} else {
+			next.Devices[x.ID] = d
+		}
+	default:
+		return "", errors.New("Unknown operation")
+	}
+	next.Revision++
+	if c.db != nil {
+		raw, _ := json.Marshal(next)
+		res, e := c.db.ExecContext(ctx, "UPDATE dns_settings SET config=$1,revision=$2 WHERE id=1 AND revision=$3", string(raw), next.Revision, x.Revision)
+		if e != nil {
+			return "", errors.New("Database write failed. No change applied.")
+		}
+		if count, e := res.RowsAffected(); e != nil || count != 1 {
+			return "", errors.New("Database revision changed. Restart this instance.")
+		}
+	}
+	c.state = next
+	return token, nil
+}
+
+func (c *console) manage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if len(c.key) < 32 || subtle.ConstantTimeCompare([]byte("Bearer "+c.key), []byte(r.Header.Get("Authorization"))) != 1 {
+		http.Error(w, "Check the operator key.", 401)
+		return
+	}
+	var x change
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&x) != nil || dec.Decode(new(any)) != io.EOF {
+		http.Error(w, "Invalid request", 400)
+		return
+	}
+	out := map[string]any{}
+	switch x.Action {
+	case "read":
+	case "refresh":
+		c.mu.Lock()
+		if updating.Load() || time.Since(c.lastRefresh) < time.Minute {
+			c.mu.Unlock()
+			http.Error(w, "Wait one minute between updates.", 429)
+			return
+		}
+		c.lastRefresh = time.Now()
+		select {
+		case trigger <- struct{}{}:
+		default:
+		}
+		c.mu.Unlock()
+	case "test":
+		n := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(x.Domain), "."))
+		if !publicName(n) && !(valid([]string{n}) && strings.HasSuffix(n, ".test")) {
+			http.Error(w, "Enter a domain without a URL or port.", 400)
+			return
+		}
+		c.mu.RLock()
+		p, ok := c.state.Profiles[x.Profile]
+		c.mu.RUnlock()
+		if !ok {
+			http.Error(w, "Unknown profile", 400)
+			return
+		}
+		if !ready(n + ".") {
+			http.Error(w, "Live feeds unavailable", 503)
+			return
+		}
+		s := c.g.current.Load()
+		a := c.g.resolve(s, p, new(dns.Msg).SetQuestion(n+".", dns.TypeA))
+		out["Code"] = dns.RcodeToString[a.Rcode]
+		out["Blocked"] = s.blocked(p, n, time.Now())
+		var addresses []string
+		for _, rr := range a.Answer {
+			if ip, ok := rr.(*dns.A); ok {
+				addresses = append(addresses, ip.A.String())
+			}
+		}
+		out["Addresses"] = addresses
+	default:
+		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+		defer cancel()
+		token, e := c.apply(ctx, x)
+		if e != nil {
+			http.Error(w, e.Error(), 409)
+			return
+		}
+		out["Token"] = token
+	}
+	c.mu.RLock()
+	state := c.state
+	c.mu.RUnlock()
+	out["State"] = state
+	out["Feeds"] = live.Load()
+	out["Updating"] = updating.Load()
+	out["Failed"] = refreshFailed.Load()
+	out["Persistent"] = c.db != nil
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(out)
+}
+
+func ready(name string) bool {
+	l := live.Load()
+	return strings.HasSuffix(name, ".test.") || l != nil && time.Since(l.Updated) < 48*time.Hour
+}
+func (c *console) doh(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	h := digest(r.PathValue("token"))
+	c.mu.RLock()
+	var p profile
+	found := false
+	for _, d := range c.state.Devices {
+		if d.Hash == h {
+			p, found = c.state.Profiles[d.Profile]
+			break
+		}
+	}
+	c.mu.RUnlock()
+	if !found {
+		w.WriteHeader(403)
+		return
+	}
+	select {
+	case c.slots <- struct{}{}:
+		defer func() { <-c.slots }()
+	default:
+		w.WriteHeader(429)
+		return
+	}
+	var data []byte
+	var err error
+	switch r.Method {
+	case "POST":
+		if r.Header.Get("Content-Type") != "application/dns-message" {
+			w.WriteHeader(415)
+			return
+		}
+		data, err = io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	case "GET":
+		data, err = base64.RawURLEncoding.DecodeString(r.URL.Query().Get("dns"))
+	default:
+		w.WriteHeader(405)
+		return
+	}
+	var q dns.Msg
+	if err != nil || len(data) > 4096 || q.Unpack(data) != nil || q.Response || q.Opcode != dns.OpcodeQuery || len(q.Question) != 1 {
+		w.WriteHeader(400)
+		return
+	}
+	n := strings.ToLower(q.Question[0].Name)
+	if !ready(n) {
+		w.WriteHeader(503)
+		return
+	}
+	a := c.g.resolve(c.g.current.Load(), p, &q)
+	wire, err := a.Pack()
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	w.Header().Set("Content-Type", "application/dns-message")
+	w.Write(wire)
+}

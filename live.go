@@ -19,10 +19,12 @@ import (
 )
 
 type lists struct {
-	Threat, Privacy domainSet `json:"-"`
-	ThreatCount     int       `json:"threats"`
-	PrivacyCount    int       `json:"privacy"`
-	Updated         time.Time `json:"updated"`
+	Categories      map[string]domainSet `json:"-"`
+	Counts          map[string]int       `json:"categories"`
+	Threat, Privacy domainSet            `json:"-"`
+	ThreatCount     int                  `json:"threats"`
+	PrivacyCount    int                  `json:"privacy"`
+	Updated         time.Time            `json:"updated"`
 }
 
 var live atomic.Pointer[lists]
@@ -47,7 +49,7 @@ func parseList(r io.Reader) (domainSet, error) {
 	if err := sc.Err(); err != nil {
 		return nil, err
 	}
-	if count != len(names) || count < 10000 {
+	if count != len(names) || count < 1000 {
 		return nil, fmt.Errorf("entry count %d, expected %d", len(names), count)
 	}
 	for _, control := range []string{"example.com", "www.npci.org.in", "www.rbi.org.in", "www.india.gov.in", "raw.githubusercontent.com", "school.test"} {
@@ -87,16 +89,41 @@ func refresh() error {
 	if old := live.Load(); old != nil && (len(a) < len(old.Threat)/2 || len(b) < len(old.Privacy)/2) {
 		return errors.New("feed shrank unexpectedly")
 	}
-	live.Store(&lists{a, b, len(a), len(b), time.Now().UTC()})
+	next := &lists{Threat: a, Privacy: b, ThreatCount: len(a), PrivacyCount: len(b), Categories: map[string]domainSet{}, Counts: map[string]int{}}
+	for category, name := range map[string]string{"social": "social", "gambling": "gambling.mini", "adult": "nsfw"} {
+		set, e := fetchList(name)
+		if e != nil {
+			return fmt.Errorf("%s: %w", category, e)
+		}
+		if old := live.Load(); old != nil && len(set) < old.Counts[category]/2 {
+			return errors.New("category shrank unexpectedly")
+		}
+		next.Categories[category] = set
+		next.Counts[category] = len(set)
+	}
+	next.Updated = time.Now().UTC()
+	live.Store(next)
 	return nil
 }
+
+var updating atomic.Bool
+var refreshFailed atomic.Bool
+var trigger = make(chan struct{}, 1)
+
 func updateLoop() {
 	for {
-		if err := refresh(); err != nil {
+		updating.Store(true)
+		err := refresh()
+		refreshFailed.Store(err != nil)
+		updating.Store(false)
+		delay := 8 * time.Hour
+		if err != nil {
 			log.Println("feed refresh failed", err)
-			time.Sleep(10 * time.Minute)
-		} else {
-			time.Sleep(8 * time.Hour)
+			delay = 10 * time.Minute
+		}
+		select {
+		case <-time.After(delay):
+		case <-trigger:
 		}
 	}
 }

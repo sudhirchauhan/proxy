@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HomeShield · DNS console</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f5;color:#123736;font:15px/1.5 system-ui}header{background:#103735;color:white;padding:20px max(5%,(100% - 1000px)/2);display:flex;align-items:center;gap:12px}header a{color:#c6f7db;margin-left:auto}header b{font-size:19px}main{width:min(90%,1000px);margin:35px auto}h1,h2,h3,p{margin:0 0 12px}h1{letter-spacing:-.04em;font-size:clamp(32px,5vw,46px)}h2{font-size:21px;letter-spacing:-.025em}p,small{color:#50696a}small{font-size:13px}section{padding:clamp(18px,3vw,30px);background:white;border-radius:18px;border:1px solid #dfe9e6;margin-bottom:18px}button,select,input,textarea{font:inherit;padding:11px 14px;border:1px solid #b5c9c4;border-radius:10px;background:white;color:inherit;min-width:0;max-width:100%}button,select{cursor:pointer}button{font-weight:600}button.primary,nav button.active{background:#09664f;color:white;border-color:transparent}button:hover{box-shadow:0 0 0 2px #70c9a4}button:disabled{opacity:.5}nav,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0}nav button{background:transparent;border:0}label{display:block;font-weight:550}input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#09664f}textarea{display:block;width:100%;margin:8px 0;min-height:115px}#login{max-width:505px;margin:8vh auto}.grow{flex:1;min-width:135px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:16px;margin:18px 0}.tile{padding:18px;background:#eef6f3;border-radius:12px}.tile strong{display:block;font-size:26px;letter-spacing:-1px}a{color:#09664f}#notice{position:sticky;top:8px;z-index:2;background:#ffe6bc;color:#673c09;border-radius:10px;padding:12px;white-space:pre-wrap}#notice:empty{display:none}.line{border-top:1px solid #dfe9e6;padding-top:16px;overflow-wrap:anywhere}.danger{color:#a3332b}#secret{border:2px solid #328a69}#endpoint{width:100%;font-family:monospace}summary{font-weight:650;cursor:pointer;padding:12px 0}output{display:block;overflow-wrap:anywhere}footer{padding:12px 0 40px}#status{color:#b7e9d7}#logout{background:transparent;color:white} [hidden]{display:none!important}
+</style>
+<header><svg width="28" height="32" viewBox="0 0 30 34"><path fill="#8ee2ae" d="M15 0L29 5V15Q29 27 15 34Q1 27 1 15V5Z"/><path stroke="#103735" stroke-width="3" fill="none" d="M8 15L13 20L22 10"/></svg><b>HomeShield</b><a href="/">Public lab</a><button id="logout" hidden>Lock</button></header>
+<main>
+<section id="login"><h2>DNS management</h2><p>Use the ADMIN_KEY from your Render service’s Environment page. The key stays in this tab’s memory.</p><form id="unlock"><label for="key">Operator key</label><div class="row"><input id="key" type="password" class="grow" required autocomplete="off"><button class="primary">Unlock</button></div></form><a href="/">Try the public DNS comparison</a></section>
+<p role="status" id="notice"></p>
+<div hidden id="app">
+<small id="storage"></small><h1>Home network</h1>
+<nav id="nav"></nav>
+<section hidden id="secret"><h2>Private DNS-over-HTTPS URL</h2><p>Copy this once. Anyone with the URL can use this device profile. Your DNS client and hosting provider may record URLs. Keep it private.</p><input id="endpoint" aria-label="Private URL" readonly><div class="row"><button id="copy" class="primary">Copy URL</button><button id="verify">Verify endpoint</button><button id="hide">Dismiss</button></div><output id="verified"></output></section>
+<div id="Overview">
+<section><h2>Protection overview</h2><div class="grid" id="metrics"></div><p>Malware and phishing protection is always on. Category settings apply to devices sharing a profile. The public lab keeps its own example policies.</p><button data-go="Devices" class="primary">Manage devices</button></section>
+<section><h2>Threat intelligence</h2><p id="fresh"></p><div id="counts" class="grid"></div><button id="refresh">Update feeds now</button> <small>HaGeZi · automatic updates every 8 hours while running</small></section>
+</div>
+<div hidden id="Devices"><section><h2>Connect a device</h2><p>Use a nickname. Each device gets its own private URL.</p><form id="add" class="row"><input id="alias" aria-label="Device name" class="grow" placeholder="Study tablet" maxlength="60" required><select id="newProfile" aria-label="Device profile"><option value="child">Child</option><option value="parent">Parent</option></select><button class="primary">Create URL</button></form></section>
+<section><h2>Managed devices</h2><div id="devices"></div><p>Changing profiles keeps the URL. Rotation replaces it immediately. Restore the previous DNS setting before revoking to avoid losing connectivity.</p><button data-go="Setup">Setup instructions</button></section></div>
+<div hidden id="Policies"><section><div class="row"><h2 class="grow">Security policy</h2><select id="profile" aria-label="Edit profile"><option value="child">Child</option><option value="parent">Parent</option></select></div>
+<form id="edit"><p>Applies to all managed devices on this profile. Threat and explicit block rules take precedence over exceptions.</p>
+<div class="grid" id="checks"></div>
+<h3>Social media bedtime</h3><label><input type="checkbox" id="quiet"> Restrict new social lookups every day</label>
+<div class="row"><label>From <input id="start" type="time" required></label><label>Until <input id="end" type="time" required></label> IST</div>
+<p>All-day social blocking stays active outside bedtime. Open streams and cached answers can outlast a schedule.</p>
+<h3>Domain rules</h3><small>One plain hostname per line. Exact exceptions override categories only. Scheduled blocks stay enforced.</small>
+<div class="grid"><label>Block including subdomains<textarea id="block" placeholder="games.example"></textarea></label><label>Allow exact names<textarea id="allow" placeholder="learn.example"></textarea></label></div>
+<button class="primary">Save policy</button> <button type="button" id="undo">Discard edits</button></form></section></div>
+<div hidden id="Tester"><section><h2>Test a domain</h2><p>Checks the saved profile through the policy engine and Unbound. Enter a hostname only. No website is opened.</p><form class="row" id="test"><input required class="grow" aria-label="Domain" id="domain" value="www.google-analytics.com"><select id="testProfile" aria-label="Test profile"><option value="child">Child</option><option value="parent">Parent</option></select><button class="primary">Check DNS</button></form><output class="tile" id="result">Ready to test</output></section></div>
+<div hidden id="Setup"><section><h2>Use your private URL</h2><p>Save your current DNS settings first. Create a device in Devices and copy its URL. If lost, rotate the URL. Use strict encrypted DNS where available. This free trial can sleep and interrupt browsing.</p>
+<details open><summary>Android</summary><p>Use a DNS app with a custom HTTPS upstream such as Intra. Select a custom server, paste the URL, enable protection and approve the local VPN only if you trust the app. This can conflict with other VPNs. Android’s built-in Private DNS accepts a TLS hostname, which Render cannot expose on port 853.</p></details>
+<details><summary>Firefox and Chrome</summary><p>Firefox → Settings → Privacy & Security → DNS over HTTPS → Max Protection → Custom. Chrome → Privacy and security → Security → Use secure DNS → Custom. Paste the full URL and save. Only that browser uses these settings.</p></details>
+<details><summary>iPhone, iPad and Mac</summary><p>In a trusted DNS client supporting custom DoH, such as AdGuard, select DNS protection → DNS server → Add custom server. Enter the URL and enable the client. Review VPN or profile permissions before accepting.</p></details>
+<details><summary>Windows and Linux</summary><p>Use the browser steps above, or set a local encrypted DNS forwarder with a custom HTTPS upstream to the private URL. Verify it locally before pointing the network adapter at its loopback listener. Keep a separate bootstrap resolver for the Render hostname.</p></details>
+<details><summary>OpenWrt and compatible routers</summary><p>Back up the router configuration. In an HTTPS DNS proxy client, set the custom resolver URL and a working bootstrap resolver. Point dnsmasq to the local proxy port. Check IPv4 and IPv6 clients, then reconnect. Devices using separate encrypted DNS may bypass this shared profile.</p></details>
+<details><summary>Verify and restore</summary><p>Confirm example.com resolves. Temporarily block example.com in the assigned profile. After the cached answer expires, confirm it stops resolving on that device and still works on the other profile. Remove the test rule. If connectivity fails, restore previous DNS settings and disconnect any DNS app.</p></details>
+</section></div>
+<footer><small>DNS filters new lookups. It cannot terminate sessions or guarantee protection against every threat.</small></footer></div></main>
+<script>
+const $=id=>document.getElementById(id), notice=t=>$('notice').textContent=t
+let key='',state,revision,dirty=false
+const tabs=['Overview','Devices','Policies','Tester','Setup']
+function node(tag,text,style=''){const e=document.createElement(tag);e.textContent=text;e.className=style;return e}
+function button(text,fn,style){const e=node('button',text,style);e.onclick=fn;return e}
+function show(name){
+ if(dirty&&name!=='Policies'&&!confirm('Discard unsaved changes?'))return
+ if(name!=='Policies')dirty=false
+ tabs.forEach((t,i)=>{$(t).hidden=t!==name;$('nav').children[i].classList.toggle('active',t===name)})
+ if(name==='Policies'&&!dirty)edit()
+ notice('')
+}
+for(const t of tabs)$('nav').append(button(t,()=>show(t)))
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go))
+async function api(Action,params={}){
+ const res=await fetch('/manage',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({Action,Revision:state?.Revision,...params})})
+ if(!res.ok)throw Error(await res.text())
+ return res.json()
+}
+function run(fn){return async e=>{e?.preventDefault();const b=e?.submitter||e?.currentTarget;if(b)b.disabled=true
+ try{notice('');await fn()}catch(err){notice(err.message)}finally{if(b)b.disabled=false}}}
+$('unlock').onsubmit=run(async()=>{key=$('key').value.trim();$('key').value='';const r=await api('read');$('login').hidden=true;$('app').hidden=$('logout').hidden=false;paint(r);show('Overview')})
+$('logout').onclick=()=>location.reload()
+function tile(label,value){const el=node('div',label,'tile');el.append(node('strong',value));return el}
+function paint(r){
+ state=r.State
+ $('storage').textContent=(r.Persistent?'PostgreSQL':'Temporary storage · resets on restart')+'  /  Revision '+state.Revision
+ const list=Object.entries(state.Devices)
+ $('metrics').replaceChildren(tile('Devices',list.length),tile('Profiles',2),tile('DNS resolver','Checking…'))
+ fetch('/healthz').then(v=>$('metrics').lastChild.lastChild.textContent=v.ok?'Online':'Unavailable').catch(()=>$('metrics').lastChild.lastChild.textContent='Unavailable')
+ const f=r.Feeds
+ $('fresh').textContent=(r.Failed?'Last refresh failed. ':'')+(r.Updating?'Updating… ':'')+(f?'Last download '+new Date(f.updated).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST':'Waiting for initial download.')
+ $('counts').replaceChildren()
+ if(f)for(const [k,v] of Object.entries({Threats:f.threats,'Ads & trackers':f.privacy,...f.categories}))$('counts').append(tile(k,v.toLocaleString('en-IN')))
+ $('devices').replaceChildren()
+ if(!list.length)$('devices').append(node('p','No devices yet. Create a URL above.'))
+ for(const [ID,d] of list){
+ const row=node('div','','row line'),Profile=d.Profile
+ row.append(node('b',d.Name,'grow'),node('small',Profile),button('Switch to '+(Profile==='child'?'parent':'child'),run(()=>change('assign',{ID,Profile:Profile==='child'?'parent':'child'}))),button('Rotate',run(()=>confirm('Replace this URL and invalidate the previous one?')&&change('rotate',{ID,Profile}))),button('Revoke',run(()=>confirm('Revoke '+d.Name+' immediately?')&&change('revoke',{ID,Profile})),'danger'))
+ $('devices').append(row)
+ }
+}
+$('refresh').onclick=run(async()=>{await api('refresh');notice('Refresh requested.');for(let i=0;i<65;i++){await new Promise(r=>setTimeout(r,2000));const r=await api('read');paint(r);if(!r.Updating){notice(r.Failed?'Refresh failed. Previous lists retained.':'Feeds refreshed.');break}}})
+$('add').onsubmit=run(()=>change('add',{Name:$('alias').value,Profile:$('newProfile').value}))
+function hide(){$('endpoint').value='';$('secret').hidden=true;$('verified').textContent=''}
+$('hide').onclick=hide
+$('copy').onclick=run(async()=>{await navigator.clipboard.writeText($('endpoint').value);notice('URL copied.')})
+async function change(action,data){
+ const r=await api(action,data);paint(r);hide()
+ if(r.Token){$('endpoint').value=location.origin+'/d/'+r.Token+'/dns-query';$('secret').hidden=false;$('alias').value='';$('secret').scrollIntoView({block:'center'})}
+ else notice('Saved. New lookups use the updated settings.')
+}
+$('verify').onclick=run(async()=>{
+ const q=new Uint8Array([0,1,1,0,0,1,0,0,0,0,0,0,7,101,120,97,109,112,108,101,3,99,111,109,0,0,1,0,1])
+ const res=await fetch($('endpoint').value,{method:'POST',headers:{'Content-Type':'application/dns-message'},body:q})
+ const a=new Uint8Array(await res.arrayBuffer())
+ $('verified').textContent=res.ok&&a.length>=12&&!(a[3]&15)&&a[7]?'example.com resolved through this URL. Check device settings separately.':'No address returned. Check rules and feed status.'
+})
+const cats={ads:'Ads & trackers',adult:'Adult content',gambling:'Gambling',social:'Social media all day'}
+for(const [id,title] of Object.entries(cats)){const el=node('label',title,'tile'),box=node('input','');box.type='checkbox';box.id=id;el.prepend(box);$('checks').append(el)}
+let editing
+function edit(){
+ dirty=false;revision=state.Revision;editing=$('profile').value
+ const p=state.Profiles[editing]
+ for(const id of Object.keys(cats))$(id).checked=(p.Categories||[]).includes(id)
+ $('quiet').checked=!!p.Quiet;$('start').value=p.Quiet?.Start||'21:00';$('end').value=p.Quiet?.End||'07:00'
+ $('block').value=(p.Block||[]).join('\n');$('allow').value=(p.AllowExact||[]).join('\n')
+}
+$('edit').oninput=()=>dirty=true
+$('profile').onchange=()=>{if(dirty&&!confirm('Discard unsaved edits?')){$('profile').value=editing;return}edit()}
+$('undo').onclick=edit
+const domains=id=>[...new Set($(id).value.toLowerCase().trim().split(/\s+/).filter(Boolean))]
+$('edit').onsubmit=run(async()=>{
+ const Categories=Object.keys(cats).filter(id=>$(id).checked)
+ if($('ads').checked)Categories.push('tracker')
+ const Quiet=$('quiet').checked?{Category:'social',Start:$('start').value,End:$('end').value}:null
+ await change('policy',{Revision:revision,Profile:editing,Policy:{Categories,Quiet,Block:domains('block'),AllowExact:domains('allow')}});edit()
+})
+$('test').onsubmit=run(async()=>{
+ $('result').textContent='Checking…'
+ const r=await api('test',{Domain:$('domain').value,Profile:$('testProfile').value})
+ $('result').textContent=r.Blocked?'Blocked by profile · '+r.Code:r.Code+' · '+(r.Addresses||['No address returned']).join(', ')
+})
+</script></html>

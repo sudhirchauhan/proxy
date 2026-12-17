@@ -19,7 +19,7 @@ import (
 //go:embed lab/demo.html
 var page []byte
 
-func serveDemo(port string) {
+func serveDemo(port string, g *gateway) {
 	cert, e := os.ReadFile("cert.pem")
 	if e != nil {
 		log.Fatal(e)
@@ -45,6 +45,7 @@ func serveDemo(port string) {
 		return io.ReadAll(io.LimitReader(res.Body, 65535))
 	}
 	mux := http.NewServeMux()
+	mountConsole(mux, g)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(page)

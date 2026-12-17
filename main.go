@@ -143,6 +143,11 @@ func matches(name string, list []string) bool {
 	return false
 }
 
+func (s *snapshot) category(c, n string) bool {
+	l := live.Load()
+	return s.feed[c].matches(n) || l != nil && l.Categories[c].matches(n)
+}
+
 func (s *snapshot) blocked(p profile, domain string, now time.Time) bool {
 	n := strings.TrimSuffix(strings.ToLower(domain), ".")
 	if l := live.Load(); l != nil && l.Threat.matches(n) {
@@ -151,7 +156,7 @@ func (s *snapshot) blocked(p profile, domain string, now time.Time) bool {
 	if s.feed["malware"].matches(n) || s.feed["phishing"].matches(n) || matches(n, p.Block) {
 		return true
 	}
-	if q := p.Quiet; q != nil && s.feed[q.Category].matches(n) {
+	if q := p.Quiet; q != nil && s.category(q.Category, n) {
 		t := now.In(ist).Format("15:04")
 		if q.Start < q.End && t >= q.Start && t < q.End || q.Start > q.End && (t >= q.Start || t < q.End) {
 			return true
@@ -166,7 +171,7 @@ func (s *snapshot) blocked(p profile, domain string, now time.Time) bool {
 		if l := live.Load(); l != nil && (c == "ads" || c == "tracker") && l.Privacy.matches(n) {
 			return true
 		}
-		if s.feed[c].matches(n) {
+		if s.category(c, n) {
 			return true
 		}
 	}
@@ -185,6 +190,10 @@ func (g *gateway) answer(id string, r *dns.Msg) *dns.Msg {
 	if !ok || p.Revoked {
 		return fail(dns.RcodeRefused)
 	}
+	return g.resolve(s, p, r)
+}
+func (g *gateway) resolve(s *snapshot, p profile, r *dns.Msg) *dns.Msg {
+	fail := func(code int) *dns.Msg { return new(dns.Msg).SetRcode(r, code) }
 	if len(r.Question) != 1 || r.Opcode != dns.OpcodeQuery || r.Response {
 		return fail(dns.RcodeFormatError)
 	}
@@ -226,7 +235,7 @@ func main() {
 	g.current.Store(s)
 	if port := os.Getenv("DEMO_PORT"); port != "" {
 		go updateLoop()
-		go serveDemo(port)
+		go serveDemo(port, &g)
 	}
 	for id, port := range map[string]int{"parent": 15351, "child": 15352} {
 		handler := dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) { _ = w.WriteMsg(g.answer(id, r)) })
