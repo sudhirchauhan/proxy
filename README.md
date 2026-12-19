@@ -1,4 +1,16 @@
-# HomeShield DNS lab
+# HomeShield DNS
+
+Run a standalone household DNS filter on Linux with a local dashboard, persistent device rules, IST schedules, automatically refreshed feeds and optional Pi-hole or AdGuard Home integration. Start from a checkout with Go 1.24+.
+
+```sh
+./homeshield
+```
+
+Open [the local console](http://127.0.0.1:8181). Read the operator key in a second terminal with `cat ~/.homeshield/admin.key`. Standard DNS listens on loopback port 5354, DNS over TLS on 8853 and DNS over HTTPS on 8443. The app uses Cloudflare and Google over HTTPS by default. Set HS_UPSTREAM to use local Unbound.
+
+[Installation, LAN settings, trust and rollback](gateway/README.md) · Run `./gateway/package.sh` to create standalone Linux archives with the dashboard and an optional systemd service.
+
+## Other trials
 
 [Start the M2 trial](docs/TRIAL.md) · Run `./lab/enroll.sh --browser` on a Linux desktop to open an isolated Chromium session and compare two device policies.
 
@@ -7,11 +19,11 @@
 [M2 private lab and setup guide](docs/M2.md) · Run `./lab/run.sh private-test` to check per-device DoH and DoT isolation, rotation and revocation without starting the public demo.
 
 [Open the Singapore trial](https://homeshield-dns-lab.onrender.com/). This proof of concept exercises encrypted DNS and policy enforcement for two profiles. It has no account, billing, dashboard or query-history dependency.
-## DNS management
+## Hosted DNS management
 
 Open [the console](https://homeshield-dns-lab.onrender.com/console). In the Render service Environment tab, reveal **ADMIN_KEY**, copy it into the operator field and unlock. Keep the key private. Lock the console when done. Changing the operator key requires a service redeploy.
 
-1. In Devices, choose Child or Parent and create a URL. Copy the private URL immediately. The server retains its digest only. The path is a bearer credential that can appear in hosting and client logs. Never share it or paste it into a public tool.
+1. In Devices, choose a profile and create a URL. Copy the private URL immediately. The server retains its digest only. The path is a bearer credential that can appear in hosting and client logs. Never share it or paste it into a public tool.
 2. Select Verify endpoint for a real example.com lookup. Configure a custom DoH client using Setup. This verifies the endpoint separately from installation on a device.
 3. In Policies, change a category, bedtime in IST, exact exception or blocked suffix. Save to apply it to every managed device on the selected profile. Mandatory threat rules, explicit blocks and bedtime override exceptions. Ads and trackers use one combined feed.
 4. In Tester, enter a hostname and select a saved profile. Try ads.test before and after changing the combined filter. Device URLs and the tester use the same policy engine and Unbound directly. The public comparison and legacy bearer endpoints retain their fixed profiles through dnsdist.

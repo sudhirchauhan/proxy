@@ -1,6 +1,6 @@
 # HomeShield Cloud product requirements
 
-**Revision 1.1 · India first · Core DNS release**
+**Revision 1.2 · India first · Core DNS release**
 
 This revision supersedes the [original proposal](PRD_ORIGINAL.md) for planning. The original remains an archive. Its priorities, geography, commercial assumptions and launch dates no longer govern delivery. See the [implementation plan](IMPLEMENTATION_PLAN.md) for sequencing and tests.
 
@@ -9,6 +9,10 @@ This revision supersedes the [original proposal](PRD_ORIGINAL.md) for planning. 
 An Indian household can protect an Android phone on mobile data and a compatible home network on broadband using encrypted DNS. A device keeps its assigned filtering rules when it changes networks. Two households sharing a public IP can enforce different policies. The first release is a controlled technical trial with operator-provisioned settings. It must run independently of any SaaS project.
 
 Start with families, privacy-conscious users and households sharing a router. Test common Indian use cases including legitimate banking, UPI payment flows, education, government services and regional-language sites. Use synthetic examples of related phishing domains. DNS protection cannot inspect payment transactions, remove malware, terminate existing connections or prevent every bypass.
+
+## Level 1 standalone application
+
+A single household can run [HomeShield locally](../gateway/README.md) with a loopback console, persistent settings and no hosted account. Support standard LAN DNS over UDP and TCP, DoT by source IP and DoH by revocable device URL. A shared Pi-hole or AdGuard Home frontend represents one source. Keep all listeners private by default. Remote access on mobile data and per-device DoT identity remain separate trial scenarios.
 
 ## First release
 
@@ -35,6 +39,8 @@ The tables preserve original IDs for traceability. DEV-01 through DEV-05 cover l
 | DNS-10 | Device-specific DNS configurations |
 | DNS-11 | DNSSEC validation |
 | DNS-12 | Automated threat intelligence updates |
+| DNS-13 | Private network DNS over UDP and TCP with source IP overrides |
+| DNS-14 | AdGuard Home and Pi-hole upstream integration |
 | PAC-01 | Restrictive child preset without collecting child identity or age |
 | PAC-02 | Adult content filtering |
 | PAC-03 | Gambling website filtering |

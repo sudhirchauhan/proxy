@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+umask 077
+cd "$(dirname "$0")"
+if [ -f go.mod ]; then
+  mkdir -p .local-bin
+  CGO_ENABLED=0 go build -trimpath -o .local-bin/homeshield .
+fi
+exec ./.local-bin/homeshield -home "${HS_DATA:-$HOME/.homeshield}"
