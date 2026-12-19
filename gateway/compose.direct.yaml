@@ -1,0 +1,34 @@
+# DNS-only frontends. Run one profile at a time.
+services:
+  adguard:
+    profiles: [adguard]
+    image: adguard/adguardhome@sha256:bf07bd1fcdc47c4b5878897442d77ff8ed103de9cbe65c6b1d868829bf86d152
+    ports:
+      - "${LAN_IP:-127.0.0.1}:${LAN_PORT:-5353}:53/udp"
+      - "${LAN_IP:-127.0.0.1}:${LAN_PORT:-5353}:53/tcp"
+    environment:
+      HOMESHIELD_UPSTREAM: "${HOMESHIELD_IP:?Set HOMESHIELD_IP}:${HOMESHIELD_PORT:-5354}"
+    volumes:
+      - ./AdGuardHome.yaml:/initial.yaml:ro
+    entrypoint: ["/bin/sh","-ec"]
+    command:
+      - |
+        sed "s/127[.]0[.]0[.]1:15535/$$HOMESHIELD_UPSTREAM/" /initial.yaml > /opt/adguardhome/conf/AdGuardHome.yaml
+        exec /opt/adguardhome/AdGuardHome -c /opt/adguardhome/conf/AdGuardHome.yaml -w /opt/adguardhome/work --no-check-update
+    restart: unless-stopped
+  pihole:
+    profiles: [pihole]
+    image: pihole/pihole@sha256:66c798d79a95c2691f280329c3611dba1746117c61c9f331907ca35a06a52778
+    ports:
+      - "${LAN_IP:-127.0.0.1}:${LAN_PORT:-5353}:53/udp"
+      - "${LAN_IP:-127.0.0.1}:${LAN_PORT:-5353}:53/tcp"
+    environment:
+      FTLCONF_dns_upstreams: "${HOMESHIELD_IP:?Set HOMESHIELD_IP}#${HOMESHIELD_PORT:-5354}"
+      FTLCONF_dns_listeningMode: ALL
+      FTLCONF_dns_queryLogging: "false"
+      FTLCONF_dns_cache_size: "0"
+      FTLCONF_misc_privacylevel: "3"
+      FTLCONF_database_maxDBdays: "0"
+      FTLCONF_webserver_port: ""
+      FTLCONF_ntp_sync_active: "false"
+    restart: unless-stopped

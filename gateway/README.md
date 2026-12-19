@@ -87,3 +87,21 @@ sudo cat /var/lib/homeshield/admin.key
 ```
 
 Open the same console on loopback. Use `sudo systemctl disable --now homeshield.service` after restoring previous client settings to stop automatic startup.
+
+## Direct DNS frontend containers
+
+Use `compose.direct.yaml` to connect a frontend to the HomeShield DNS listener over ordinary DNS. The console shows the exact upstream values and can test both transports. Use an IPv4 address for this Compose example.
+
+Start HomeShield on a private IP reachable from the Docker network. If Docker runs on the same server, HomeShield can see the container's bridge IP as the source. Allow the specific frontend source in your network design, or run the frontend on another machine covered by HS_CLIENTS. Use the DNS tester to check HomeShield first, then query the frontend directly.
+
+```sh
+cd gateway
+export HOMESHIELD_IP=192.168.1.10
+export HOMESHIELD_PORT=5354
+docker compose -f compose.direct.yaml --profile adguard up -d
+dig @127.0.0.1 -p 5353 example.com
+dig @127.0.0.1 -p 5353 +tcp www.google-analytics.com
+docker compose -f compose.direct.yaml --profile adguard down
+```
+
+Use `pihole` in place of `adguard` to run Pi-hole. Both profiles publish only DNS. After testing, set LAN_IP to the frontend host's private address and LAN_PORT to 53 for router use. Restrict that listener to your LAN. The sample frontends use HomeShield for filtering and share a single upstream policy.

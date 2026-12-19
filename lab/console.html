@@ -20,8 +20,20 @@
 <p><small>This file includes the private URL. Store it securely and delete unused copies. Follow the <a href="https://github.com/sudhirchauhan/proxy/blob/main/gateway/README.md" target="_blank" rel="noreferrer">installation guide</a> before changing router DNS.</small></p></details></section>
 <div id="Overview">
 <section><h2>Protection overview</h2><div class="grid" id="metrics"></div><p>Malware and phishing protection is always on. Category settings apply to devices sharing a profile. The public lab keeps its own example policies.</p><button data-go="Devices" class="primary">Manage devices</button> <button id="export">Export settings</button><p><small>Exports profiles and device names only. Reissue private URLs after a database loss.</small></p></section>
-<section hidden id="local"><h2>Network DNS</h2>
+<section hidden id="local"><h2>Normal DNS</h2>
 <p id="listeners"></p>
+<label>DNS server IP <input id="dnsIP" readonly></label>
+<p id="dnsSetup"></p>
+<form id="testNetwork" class="row"><input id="networkDomain" aria-label="Domain to look up over UDP and TCP" value="example.com" required><button>Test UDP and TCP</button></form>
+<output id="networkResult" aria-live="polite"></output>
+<p>The test runs from this server. Test again from your device to confirm its IP assignment and network access.</p>
+<details><summary>Connect AdGuard Home or Pi-hole</summary>
+<p>Set HomeShield as the sole upstream. Use different listening ports when both run on the same IP. Assign a profile to the frontend’s source IP if you want a shared policy for its clients.</p>
+<label>AdGuard Home upstream <input id="adguardUpstream" readonly></label>
+<label>Pi-hole custom upstream <input id="piholeUpstream" readonly></label>
+<p>Disable additional upstreams and clear the frontend’s DNS cache when testing a change. Then use the frontend as your device or router DNS.</p>
+<a href="https://github.com/sudhirchauhan/proxy/blob/main/gateway/README.md">Frontend installation and testing</a>
+</details>
 <div class="grid" id="traffic"></div>
 <p>Since startup on standard DNS and DNS over TLS. Block counts cover direct domain matches. No query history is stored.</p>
 <button id="reload">Refresh status</button> <a href="/server.crt" download>Download TLS certificate</a>
@@ -88,6 +100,16 @@ $('export').onclick=()=>{
 }
 function tile(label,value){const el=node('div',label,'tile');el.append(node('strong',value));return el}
 let home
+$('testNetwork').onsubmit=run(async()=>{
+ $('networkResult').textContent='Querying…'
+ try {
+  const r=await api('testNetwork',{Domain:$('networkDomain').value.trim()})
+  $('networkResult').textContent='UDP '+r.udp+' · TCP '+r.tcp
+ } catch (err) {
+  $('networkResult').textContent=''
+  throw err
+ }
+})
 $('reload').onclick=run(async()=>paint(await api('read')))
 $('mapIP').onsubmit=run(async()=>{
  await change('lan',{ID:$('clientIP').value.trim(),Profile:$('lanProfile').value})
@@ -99,6 +121,10 @@ function paint(r){
  home=r.Home
  if(home){
   for(const id of ['gateway','relayHelp','relayApps'])$(id).hidden=true
+  $('dnsIP').value=home.Address
+  $('adguardUpstream').value=home.DNS
+  $('piholeUpstream').value=home.DNS.replace(/:(\d+)$/, '#$1')
+  $('dnsSetup').textContent=home.DNS.endsWith(':53')?'Enter this IP in your device or router DNS settings.':'Test using the displayed port. For router or device DNS by IP alone, run HomeShield or your DNS frontend on port 53.'
   $('local').hidden=$('localHelp').hidden=false
   $('listeners').textContent='UDP / TCP '+home.DNS+' · TLS '+home.DoT+' ('+home.Host+') · HTTPS '+home.HTTPS+' · Clients '+home.Clients
   $('traffic').replaceChildren(...['Queries','Blocked','Failures'].map((name,i)=>tile(name,r.Stats[i].toLocaleString('en-IN'))))

@@ -290,10 +290,37 @@ func (c *console) manage(w http.ResponseWriter, r *http.Request) {
 		default:
 		}
 		c.mu.Unlock()
-	case "test":
+	case "test", "testNetwork":
 		n := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(x.Domain), "."))
 		if !publicName(n) && !(valid([]string{n}) && strings.HasSuffix(n, ".test")) {
 			http.Error(w, "Enter a domain without a URL or port.", 400)
+			return
+		}
+		if x.Action == "testNetwork" {
+			if c.g.home == nil {
+				http.Error(w, "Use the console on your DNS server.", 409)
+				return
+			}
+			results := make(map[string]string)
+			for _, network := range []string{"udp", "tcp"} {
+				client := dns.Client{Net: network, Timeout: 7 * time.Second}
+				answer, _, err := client.ExchangeContext(r.Context(), new(dns.Msg).SetQuestion(n+".", dns.TypeA), c.g.home.DNS)
+				if err != nil {
+					results[network] = "No response"
+					continue
+				}
+				results[network] = dns.RcodeToString[answer.Rcode]
+				if answer.Truncated {
+					results[network] += " (truncated)"
+				}
+				for _, record := range answer.Answer {
+					if ip, ok := record.(*dns.A); ok {
+						results[network] += " " + ip.A.String()
+					}
+				}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(results)
 			return
 		}
 		c.mu.RLock()
