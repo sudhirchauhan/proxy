@@ -11,12 +11,26 @@
 <div hidden id="app">
 <small id="storage"></small><h1>Home network</h1>
 <nav id="nav"></nav>
-<section hidden id="secret"><h2>Private DNS-over-HTTPS URL</h2><p>Copy this once. Anyone with the URL can use this device profile. Your DNS client and hosting provider may record URLs. Keep it private.</p><input id="endpoint" aria-label="Private URL" readonly><div class="row"><button id="copy" class="primary">Copy URL</button><button id="verify">Verify endpoint</button><button id="hide">Dismiss</button></div><output id="verified"></output></section>
+<section hidden id="secret"><h2>Private DNS-over-HTTPS URL</h2><p>Copy this once. Anyone with the URL can use this device profile. Your DNS client and hosting provider may record URLs. Keep it private.</p><input id="endpoint" aria-label="Private URL" readonly><div class="row"><button id="copy" class="primary">Copy URL</button><button id="verify">Verify endpoint</button><button id="hide">Dismiss</button></div><output id="verified"></output>
+<details id="gateway"><summary>Normal DNS, AdGuard Home or Pi-hole</summary>
+<p>Run the gateway on a computer on your network. Local DNS uses UDP and TCP. The gateway forwards to this device URL over HTTPS.</p>
+<label>Deployment <select id="mode"><option value="direct">Normal DNS · LAN gateway</option><option value="adguard">AdGuard Home</option><option value="pihole">Pi-hole</option><option value="local">Existing local forwarder</option></select></label>
+<div class="row" id="lanOptions"><label>Gateway LAN IPv4<input id="lanIP" placeholder="192.168.1.10"></label><label>Allowed network<input id="lanNet" placeholder="192.168.1.0/24"></label></div>
+<p id="hint"></p><button id="download">Download gateway settings</button>
+<p><small>This file includes the private URL. Store it securely and delete unused copies. Follow the <a href="https://github.com/sudhirchauhan/proxy/blob/main/gateway/README.md" target="_blank" rel="noreferrer">installation guide</a> before changing router DNS.</small></p></details></section>
 <div id="Overview">
 <section><h2>Protection overview</h2><div class="grid" id="metrics"></div><p>Malware and phishing protection is always on. Category settings apply to devices sharing a profile. The public lab keeps its own example policies.</p><button data-go="Devices" class="primary">Manage devices</button> <button id="export">Export settings</button><p><small>Exports profiles and device names only. Reissue private URLs after a database loss.</small></p></section>
+<section hidden id="local"><h2>Network DNS</h2>
+<p id="listeners"></p>
+<div class="grid" id="traffic"></div>
+<p>Since startup on standard DNS and DNS over TLS. Block counts cover direct domain matches. No query history is stored.</p>
+<button id="reload">Refresh status</button> <a href="/server.crt" download>Download TLS certificate</a>
+<h2>Network policy</h2><p>Leave IP blank to change the default. Use a DHCP reservation for a device override. Private HTTPS URLs use their own profiles.</p>
+<form id="mapIP" class="row"><input id="clientIP" aria-label="Client IP" placeholder="Client IP (optional)" class="grow"><select id="lanProfile" aria-label="Network profile"></select><button class="primary">Save assignment</button></form>
+<div id="assignments"></div></section>
 <section><h2>Threat intelligence</h2><p id="fresh"></p><div id="counts" class="grid"></div><button id="refresh">Update feeds now</button> <small>HaGeZi · automatic updates every 8 hours while running</small></section>
 </div>
-<div hidden id="Devices"><section><h2>Connect a device</h2><p>Use a nickname. Each device gets its own private URL.</p><form id="add" class="row"><input id="alias" aria-label="Device name" class="grow" placeholder="Study tablet" maxlength="60" required><select id="newProfile" aria-label="Device profile"><option value="child">Child</option><option value="parent">Parent</option></select><button class="primary">Create URL</button></form></section>
+<div hidden id="Devices"><section><h2>Connect a device</h2><p>Use a nickname. Each device gets its own private URL. Essential starts with threat protection. Privacy adds ad and tracker filtering. Family also filters adult and gambling domains. Edit any profile under Policies.</p><form id="add" class="row"><input id="alias" aria-label="Device name" class="grow" placeholder="Study tablet" maxlength="60" required><select id="newProfile" aria-label="Device profile"><option value="child">Child</option><option value="parent">Parent</option></select><button class="primary">Create URL</button></form></section>
 <section><h2>Managed devices</h2><div id="devices"></div><p>Changing profiles keeps the URL. Rotation replaces it immediately. Restore the previous DNS setting before revoking to avoid losing connectivity.</p><button data-go="Setup">Setup instructions</button></section></div>
 <div hidden id="Policies"><section><div class="row"><h2 class="grow">Security policy</h2><select id="profile" aria-label="Edit profile"><option value="child">Child</option><option value="parent">Parent</option></select></div>
 <form id="edit"><p>Applies to all managed devices on this profile. Threat and explicit block rules take precedence over exceptions.</p>
@@ -28,8 +42,11 @@
 <div class="grid"><label>Block including subdomains<textarea id="block" placeholder="games.example"></textarea></label><label>Allow exact names<textarea id="allow" placeholder="learn.example"></textarea></label></div>
 <button class="primary">Save policy</button> <button type="button" id="undo">Discard edits</button></form></section></div>
 <div hidden id="Tester"><section><h2>Test a domain</h2><p>Checks the saved profile through the policy engine and Unbound. Enter a hostname only. No website is opened.</p><form class="row" id="test"><input required class="grow" aria-label="Domain" id="domain" value="www.google-analytics.com"><select id="testProfile" aria-label="Test profile"><option value="child">Child</option><option value="parent">Parent</option></select><button class="primary">Check DNS</button></form><output class="tile" id="result">Ready to test</output></section></div>
-<div hidden id="Setup"><section><h2>Use your private URL</h2><p>Save your current DNS settings first. Create a device in Devices and copy its URL. If lost, rotate the URL. Use strict encrypted DNS where available. This free trial can sleep and interrupt browsing.</p>
-<details open><summary>Android</summary><p>Use a DNS app with a custom HTTPS upstream such as Intra. Select a custom server, paste the URL, enable protection and approve the local VPN only if you trust the app. This can conflict with other VPNs. Android’s built-in Private DNS accepts a TLS hostname, which Render cannot expose on port 853.</p></details>
+<div hidden id="Setup"><section><h2>Use your private URL</h2><p>Save your current DNS settings first. Create a device in Devices and copy its URL or download gateway settings. If lost, rotate the URL. Use strict encrypted DNS where available. This free trial can sleep and interrupt browsing.</p>
+<details hidden id="localHelp" open><summary>Local installation</summary><p>Use the network addresses on Overview. For routers, bind to a private LAN address and set the standard DNS port to 53. Restrict access to your trusted network. For a local AdGuard Home or Pi-hole installation use the standard DNS listener as the sole upstream. Pi-hole uses # between address and port.</p><p>For encrypted DNS trust the verified server certificate on supported clients or install a trusted certificate on the server. Create a private HTTPS URL in Devices. TLS clients use the network policy and the server hostname.</p></details>
+<details id="relayHelp" open><summary>Standard DNS · UDP and TCP 53</summary><p>Create a device for your router. Expand Normal DNS under the new URL. Download the configuration, run the gateway on the specified local computer and test both transports. Use its LAN IP for DHCP DNS. Keep port 53 closed to the internet. The LAN hop is unencrypted.</p><a href="https://github.com/sudhirchauhan/proxy/blob/main/gateway/README.md">Gateway setup and rollback</a></details>
+<details id="relayApps"><summary>AdGuard Home and Pi-hole</summary><p>AdGuard Home can use the device HTTPS URL directly. Pi-hole can use the local forwarder at 127.0.0.1#15535 in the same network namespace. You can also select a Docker profile when downloading settings. All devices behind one forwarder share a profile.</p></details>
+<details><summary>Android</summary><p>Use a DNS app with a custom HTTPS upstream such as Intra. Select a custom server, paste the URL, enable protection and approve the local VPN only if you trust the app. This can conflict with other VPNs. Android’s built-in Private DNS accepts a TLS hostname, which Render cannot expose on port 853.</p></details>
 <details><summary>Firefox and Chrome</summary><p>Firefox → Settings → Privacy & Security → DNS over HTTPS → Max Protection → Custom. Chrome → Privacy and security → Security → Use secure DNS → Custom. Paste the full URL and save. Only that browser uses these settings.</p></details>
 <details><summary>iPhone, iPad and Mac</summary><p>In a trusted DNS client supporting custom DoH, such as AdGuard, select DNS protection → DNS server → Add custom server. Enter the URL and enable the client. Review VPN or profile permissions before accepting.</p></details>
 <details><summary>Windows and Linux</summary><p>Use the browser steps above, or set a local encrypted DNS forwarder with a custom HTTPS upstream to the private URL. Verify it locally before pointing the network adapter at its loopback listener. Keep a separate bootstrap resolver for the Render hostname.</p></details>
@@ -70,11 +87,38 @@ $('export').onclick=()=>{
  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 function tile(label,value){const el=node('div',label,'tile');el.append(node('strong',value));return el}
+let home
+$('reload').onclick=run(async()=>paint(await api('read')))
+$('mapIP').onsubmit=run(async()=>{
+ await change('lan',{ID:$('clientIP').value.trim(),Profile:$('lanProfile').value})
+ $('clientIP').value=''
+ notice('Network policy saved.')
+})
 function paint(r){
  state=r.State
- $('storage').textContent=(r.Persistent?'PostgreSQL':'Temporary storage · resets on restart')+'  /  Revision '+state.Revision
+ home=r.Home
+ if(home){
+  for(const id of ['gateway','relayHelp','relayApps'])$(id).hidden=true
+  $('local').hidden=$('localHelp').hidden=false
+  $('listeners').textContent='UDP / TCP '+home.DNS+' · TLS '+home.DoT+' ('+home.Host+') · HTTPS '+home.HTTPS+' · Clients '+home.Clients
+  $('traffic').replaceChildren(...['Queries','Blocked','Failures'].map((name,i)=>tile(name,r.Stats[i].toLocaleString('en-IN'))))
+  $('lanProfile').replaceChildren(...Object.keys(state.Profiles).map(p=>new Option(p,p)))
+  $('lanProfile').value=state.LAN
+  $('assignments').replaceChildren(node('p','Default · '+state.LAN))
+  for(const [ID,Profile] of Object.entries(state.Assignments)){
+   const row=node('div','','row line')
+   row.append(node('b',ID+' · '+Profile,'grow'),button('Remove',run(()=>change('unmap',{ID,Profile}))))
+   $('assignments').append(row)
+  }
+  $('verify').textContent='Check local policy'
+ }
+ $('storage').textContent=(home?'Standalone · local storage':r.Persistent?'PostgreSQL':'Temporary storage · resets on restart')+'  /  Revision '+state.Revision
  const list=Object.entries(state.Devices)
- $('metrics').replaceChildren(tile('Devices',list.length),tile('Profiles',2),tile('DNS resolver','Checking…'))
+ for(const id of ['newProfile','profile','testProfile']){
+  const menu=$(id)
+  if(menu.options.length===2)for(const name of ['essential','privacy','family','custom'])menu.add(new Option(name[0].toUpperCase()+name.slice(1),name))
+ }
+ $('metrics').replaceChildren(tile('Devices',list.length),tile('Profiles',Object.keys(state.Profiles).length),tile('DNS resolver','Checking…'))
  fetch('/healthz').then(v=>$('metrics').lastChild.lastChild.textContent=v.ok?'Online':'Unavailable').catch(()=>$('metrics').lastChild.lastChild.textContent='Unavailable')
  const f=r.Feeds
  $('fresh').textContent=(r.Failed?'Last refresh failed. ':'')+(r.Updating?'Updating… ':'')+(f?'Last download '+new Date(f.updated).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST':'Waiting for initial download.')
@@ -84,25 +128,55 @@ function paint(r){
  if(!list.length)$('devices').append(node('p','No devices yet. Create a URL above.'))
  for(const [ID,d] of list){
  const row=node('div','','row line'),Profile=d.Profile
- row.append(node('b',d.Name,'grow'),node('small',Profile),button('Switch to '+(Profile==='child'?'parent':'child'),run(()=>change('assign',{ID,Profile:Profile==='child'?'parent':'child'}))),button('Rotate',run(()=>confirm('Replace this URL and invalidate the previous one?')&&change('rotate',{ID,Profile}))),button('Revoke',run(()=>confirm('Revoke '+d.Name+' immediately?')&&change('revoke',{ID,Profile})),'danger'))
+ const menu=$('newProfile').cloneNode(true);menu.removeAttribute('id');menu.value=Profile;menu.setAttribute('aria-label','Profile for '+d.Name)
+ row.append(node('b',d.Name,'grow'),menu,button('Assign',run(()=>change('assign',{ID,Profile:menu.value}))),button('Rotate',run(()=>confirm('Replace this URL and invalidate the previous one?')&&change('rotate',{ID,Profile}))),button('Revoke',run(()=>confirm('Revoke '+d.Name+' immediately?')&&change('revoke',{ID,Profile})),'danger'))
  $('devices').append(row)
  }
 }
 $('refresh').onclick=run(async()=>{await api('refresh');notice('Refresh requested.');for(let i=0;i<65;i++){await new Promise(r=>setTimeout(r,2000));const r=await api('read');paint(r);if(!r.Updating){notice(r.Failed?'Refresh failed. Previous lists retained.':'Feeds refreshed.');break}}})
 $('add').onsubmit=run(()=>change('add',{Name:$('alias').value,Profile:$('newProfile').value}))
-function hide(){$('endpoint').value='';$('secret').hidden=true;$('verified').textContent=''}
+function gatewayMode(){
+ const mode=$('mode').value
+ $('lanOptions').hidden=mode!=='direct'
+ $('hint').textContent=mode==='direct'?'Use the fixed private address of your gateway and a trusted subnet. Only change router settings after testing it.':mode==='local'?'Point your existing local DNS server to 127.0.0.1 port 15535.':'Save the file in gateway/ and run docker compose --profile '+mode+' up -d --build there. Test on 127.0.0.1 port 5354 first.'
+}
+$('mode').onchange=gatewayMode
+gatewayMode()
+function ipv4(ip){
+ const a=ip.split('.').map(Number)
+ if(a.length!==4||a.some(v=>!Number.isInteger(v)||v<0||v>255)||a.join('.')!==ip)throw Error('Enter a valid IPv4 address.')
+ const bits=a[0]===10?8:a[0]===172&&a[1]>=16&&a[1]<32?12:a[0]===192&&a[1]===168?16:0
+ if(!bits)throw Error('Use a private LAN address.')
+ return {value:a.reduce((n,x)=>n*256+x,0),bits}
+}
+$('download').onclick=run(async()=>{
+ let listen='127.0.0.1:15535',clients='127.0.0.1/32'
+ if($('mode').value==='direct'){
+ const host=$('lanIP').value.trim()
+ clients=$('lanNet').value.trim()
+ const [network,prefix]=clients.split('/'),ip=ipv4(host),net=ipv4(network),bits=Number(prefix),size=2**(32-bits)
+ if(clients!==network+'/'+bits||!Number.isInteger(bits)||bits<net.bits||bits>32||net.value%size!==0)throw Error('Enter a private network in CIDR notation, e.g. 192.168.1.0/24.')
+ listen=host+':53'
+ }
+ const config={listen,routes:[{clients,endpoint:$('endpoint').value}]}
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:'application/json'}))
+ a.download='homeshield.lan.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ notice('Protect the downloaded file with chmod 600 homeshield.lan.json before starting.')
+})
+function hide(){$('gateway').open=false;$('endpoint').value='';$('secret').hidden=true;$('verified').textContent=''}
 $('hide').onclick=hide
 $('copy').onclick=run(async()=>{await navigator.clipboard.writeText($('endpoint').value);notice('URL copied.')})
 async function change(action,data){
  const r=await api(action,data);paint(r);hide()
- if(r.Token){$('endpoint').value=location.origin+'/d/'+r.Token+'/dns-query';$('secret').hidden=false;$('alias').value='';$('secret').scrollIntoView({block:'center'})}
+ if(r.Token){$('endpoint').value=(home?'https://'+home.HTTPS:location.origin)+'/d/'+r.Token+'/dns-query';$('secret').hidden=false;$('alias').value='';$('secret').scrollIntoView({block:'center'})}
  else notice('Saved. New lookups use the updated settings.')
 }
 $('verify').onclick=run(async()=>{
  const q=new Uint8Array([0,1,1,0,0,1,0,0,0,0,0,0,7,101,120,97,109,112,108,101,3,99,111,109,0,0,1,0,1])
- const res=await fetch($('endpoint').value,{method:'POST',headers:{'Content-Type':'application/dns-message'},body:q})
+ const res=await fetch(home?new URL($('endpoint').value).pathname:$('endpoint').value,{method:'POST',headers:{'Content-Type':'application/dns-message'},body:q})
  const a=new Uint8Array(await res.arrayBuffer())
- $('verified').textContent=res.ok&&a.length>=12&&!(a[3]&15)&&a[7]?'example.com resolved through this URL. Check device settings separately.':'No address returned. Check rules and feed status.'
+ $('verified').textContent=res.ok&&a.length>=12&&!(a[3]&15)&&a[7]?(home?'Local policy resolved example.com. Test TLS trust on the client separately.':'example.com resolved through this URL. Check device settings separately.'):'No address returned. Check rules and feed status.'
 })
 const cats={ads:'Ads & trackers',adult:'Adult content',gambling:'Gambling',social:'Social media all day'}
 for(const [id,title] of Object.entries(cats)){const el=node('label',title,'tile'),box=node('input','');box.type='checkbox';box.id=id;el.prepend(box);$('checks').append(el)}

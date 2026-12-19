@@ -1,0 +1,41 @@
+# Select exactly one frontend. The LAN connector shares its loopback interface.
+services:
+  relay:
+    build:
+      context: ..
+      dockerfile: gateway/Dockerfile
+    user: "${LAN_UID:-1000}:${LAN_GID:-1000}"
+    cap_drop: [ALL]
+    read_only: true
+    volumes:
+      - ./homeshield.lan.json:/config.json:ro
+    ports:
+      - "${LAN_IP:-127.0.0.1}:${LAN_PORT:-5354}:53/udp"
+      - "${LAN_IP:-127.0.0.1}:${LAN_PORT:-5354}:53/tcp"
+    restart: unless-stopped
+  adguard:
+    profiles: [adguard]
+    image: adguard/adguardhome@sha256:bf07bd1fcdc47c4b5878897442d77ff8ed103de9cbe65c6b1d868829bf86d152
+    network_mode: service:relay
+    volumes:
+      - ./AdGuardHome.yaml:/initial.yaml:ro
+    entrypoint: ["/bin/sh","-ec"]
+    command:
+      - |
+        cp /initial.yaml /opt/adguardhome/conf/AdGuardHome.yaml
+        exec /opt/adguardhome/AdGuardHome -c /opt/adguardhome/conf/AdGuardHome.yaml -w /opt/adguardhome/work --no-check-update
+    restart: unless-stopped
+  pihole:
+    profiles: [pihole]
+    image: pihole/pihole@sha256:66c798d79a95c2691f280329c3611dba1746117c61c9f331907ca35a06a52778
+    network_mode: service:relay
+    environment:
+      FTLCONF_dns_upstreams: "127.0.0.1#15535"
+      FTLCONF_dns_listeningMode: ALL
+      FTLCONF_dns_queryLogging: "false"
+      FTLCONF_dns_cache_size: "0"
+      FTLCONF_misc_privacylevel: "3"
+      FTLCONF_database_maxDBdays: "0"
+      FTLCONF_webserver_port: ""
+      FTLCONF_ntp_sync_active: "false"
+    restart: unless-stopped

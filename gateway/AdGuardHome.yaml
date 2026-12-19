@@ -1,0 +1,21 @@
+http:
+  address: 127.0.0.1:3000
+dns:
+  bind_hosts:
+    - 0.0.0.0
+  port: 53
+  upstream_dns:
+    - 127.0.0.1:15535
+  bootstrap_dns: []
+  fallback_dns: []
+  cache_enabled: false
+  cache_size: 0
+  use_private_ptr_resolvers: false
+  local_ptr_upstreams: []
+  ratelimit: 0
+querylog:
+  enabled: false
+statistics:
+  enabled: false
+filters: []
+schema_version: 35

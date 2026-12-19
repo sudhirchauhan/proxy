@@ -14,7 +14,9 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/netip"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -29,9 +31,11 @@ var consoleHTML []byte
 
 type device struct{ Name, Profile, Hash string }
 type settings struct {
-	Revision int
-	Profiles map[string]profile
-	Devices  map[string]device
+	LAN         string
+	Assignments map[string]string
+	Revision    int
+	Profiles    map[string]profile
+	Devices     map[string]device
 }
 type console struct {
 	mu          sync.RWMutex
@@ -76,20 +80,49 @@ func (c *console) open(url string) error {
 	return nil
 }
 
-func mountConsole(m *http.ServeMux, g *gateway) {
+func mountConsole(m *http.ServeMux, g *gateway) *console {
 	c := &console{key: os.Getenv("ADMIN_KEY"), g: g, slots: make(chan struct{}, 32)}
 	c.state = settings{Profiles: g.current.Load().devices, Devices: map[string]device{}}
-	if err := c.open(os.Getenv("DATABASE_URL")); err != nil {
+	if g.home != nil {
+		c.state.LAN = "family"
+		c.state.Assignments = map[string]string{}
+		var saved settings
+		if err := decode(filepath.Join(g.home.Dir, "settings.json"), &saved); err == nil {
+			if _, ok := saved.Profiles[saved.LAN]; !ok || saved.Devices == nil || saved.Assignments == nil {
+				log.Fatal("incomplete settings.json")
+			}
+			c.state = saved
+		} else if !os.IsNotExist(err) {
+			log.Fatal("cannot read settings.json")
+		}
+	} else if err := c.open(os.Getenv("DATABASE_URL")); err != nil {
 		log.Fatal("settings store unavailable")
 	}
+	// Add missing defaults without overwriting existing household rules.
+	profiles := map[string]profile{
+		"essential": {},
+		"privacy":   {Categories: []string{"ads", "tracker"}},
+		"family":    {Categories: []string{"ads", "tracker", "adult", "gambling"}},
+		"custom":    {},
+	}
+	for name, p := range c.state.Profiles {
+		profiles[name] = p
+	}
+	c.state.Profiles = profiles
 	m.HandleFunc("GET /console", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(consoleHTML)
+		if g.home != nil {
+			page := strings.NewReplacer("the ADMIN_KEY from your Render service’s Environment page", "the contents of admin.key in your private data directory", "Public lab", "Home", "Try the public DNS comparison", "HomeShield standalone", "The public lab keeps its own example policies.", "", "and Unbound", "and configured resolver", "the Render hostname", "the upstream hostname", "which Render cannot expose on port 853", "with a publicly trusted certificate on port 853").Replace(string(consoleHTML))
+			io.WriteString(w, page)
+		} else {
+			w.Write(consoleHTML)
+		}
 	})
 	m.HandleFunc("POST /manage", c.manage)
 	m.HandleFunc("/d/{token}/dns-query", c.doh)
+	return c
 }
 
 func digest(t string) string { v := sha256.Sum256([]byte(t)); return hex.EncodeToString(v[:]) }
@@ -155,10 +188,27 @@ func (c *console) apply(ctx context.Context, x change) (string, error) {
 	}
 	d, exists := next.Devices[x.ID]
 	token := ""
-	if x.Profile != "child" && x.Profile != "parent" {
+	if _, ok := next.Profiles[x.Profile]; !ok {
 		return "", errors.New("Select a profile")
 	}
 	switch x.Action {
+	case "lan", "unmap":
+		if c.g.home == nil {
+			return "", errors.New("Standalone only")
+		}
+		if x.ID == "" && x.Action == "lan" {
+			next.LAN = x.Profile
+			break
+		}
+		ip, err := netip.ParseAddr(x.ID)
+		if err != nil || !c.g.home.permits(netip.AddrPortFrom(ip, 53).String()) {
+			return "", errors.New("Enter an IP in the configured client network")
+		}
+		if x.Action == "unmap" {
+			delete(next.Assignments, ip.String())
+		} else {
+			next.Assignments[ip.String()] = x.Profile
+		}
 	case "policy":
 		if !validPolicy(x.Policy) {
 			return "", errors.New("Check domains, rule conflicts and schedule times.")
@@ -199,6 +249,12 @@ func (c *console) apply(ctx context.Context, x change) (string, error) {
 		}
 		if count, e := res.RowsAffected(); e != nil || count != 1 {
 			return "", errors.New("Database revision changed. Restart this instance.")
+		}
+	}
+	if c.g.home != nil {
+		raw, err := json.Marshal(next)
+		if err != nil || writeFile(filepath.Join(c.g.home.Dir, "settings.json"), raw) != nil {
+			return "", errors.New("Failed to save settings")
 		}
 	}
 	c.state = next
@@ -276,6 +332,10 @@ func (c *console) manage(w http.ResponseWriter, r *http.Request) {
 	state := c.state
 	c.mu.RUnlock()
 	out["State"] = state
+	if h := c.g.home; h != nil {
+		out["Home"] = h
+		out["Stats"] = []uint64{h.Queries.Load(), h.Blocks.Load(), h.Failures.Load()}
+	}
 	out["Feeds"] = live.Load()
 	out["Updating"] = updating.Load()
 	out["Failed"] = refreshFailed.Load()

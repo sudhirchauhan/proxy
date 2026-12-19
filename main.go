@@ -179,8 +179,10 @@ func (s *snapshot) blocked(p profile, domain string, now time.Time) bool {
 }
 
 type gateway struct {
+	home     *homeServer
 	current  atomic.Pointer[snapshot]
 	upstream string
+	standby  string
 }
 
 func (g *gateway) answer(id string, r *dns.Msg) *dns.Msg {
@@ -210,8 +212,11 @@ func (g *gateway) resolve(s *snapshot, p profile, r *dns.Msg) *dns.Msg {
 	if opt := r.IsEdns0(); opt != nil {
 		query.SetEdns0(1232, opt.Do())
 	}
-	client := dns.Client{Net: "tcp", Timeout: 2 * time.Second}
-	a, _, err := client.Exchange(query, g.upstream)
+	a, err := exchange(g.upstream, query)
+	// Only retry transport failures. Never retry a policy or DNSSEC response.
+	if err != nil && g.standby != "" {
+		a, err = exchange(g.standby, query)
+	}
 	if err != nil {
 		return fail(dns.RcodeServerFailure)
 	}
@@ -228,8 +233,12 @@ func main() {
 	dir := flag.String("dir", "lab", "directory containing feed and policy")
 	private := flag.String("private", "", "owner-only M2 registry directory")
 	hosted := flag.Bool("hosted", false, "disposable HTTPS trial behind Render's edge")
+	home := flag.String("home", "", "Standalone private data directory")
 	flag.Parse()
-	g := gateway{upstream: "127.0.0.1:15353"}
+	if *home != "" {
+		log.Fatal(startHome(*home))
+	}
+	g := gateway{upstream: "127.0.0.1:15353", standby: os.Getenv("HS_STANDBY")}
 	s, e := load(*dir)
 	if e != nil {
 		log.Fatal(e)

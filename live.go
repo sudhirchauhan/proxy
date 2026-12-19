@@ -102,6 +102,9 @@ func refresh() error {
 		next.Counts[category] = len(set)
 	}
 	next.Updated = time.Now().UTC()
+	if err := cacheLists(next); err != nil {
+		return err
+	}
 	live.Store(next)
 	return nil
 }

@@ -57,8 +57,29 @@ if [[ $mode == private || $mode == private-test || $mode == hosted ]]; then
   cat "$config" private.conf > local.conf
   config="$tmp/local.conf"
 fi
-unbound -d -c "$config" &
-pids+=($!)
+if [[ $mode == web || $mode == test ]]; then
+  # Independent caches and sockets. Both use exactly the same trust anchors.
+  sed 's/127.0.0.1@15353/127.0.0.1@15355/' "$config" > standby.conf
+  export HS_STANDBY=127.0.0.1:15355
+  supervise() {
+    local child
+    trap 'kill "$child" 2>/dev/null || true; wait "$child" || true; exit' TERM INT
+    while true; do
+      unbound -d -c "$1" &
+      child=$!
+      echo "$child" > "$2.pid"
+      wait "$child" || true
+      sleep 1
+    done
+  }
+  supervise "$config" primary &
+  pids+=($!)
+  supervise "$tmp/standby.conf" standby &
+  pids+=($!)
+else
+  unbound -d -c "$config" &
+  pids+=($!)
+fi
 if [[ ${1:-} == web ]]; then export DEMO_PORT="${PORT:-10000}"; fi
 if [[ $mode == private-test ]]; then
   sleep .2

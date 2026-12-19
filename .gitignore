@@ -3,3 +3,4 @@
 *.private.html
 .local-bin/
 android/build/
+*.lan.json
