@@ -1,5 +1,7 @@
 # HomeShield DNS
 
+[Run the container service and onboard DNS clients](docs/DNS_ONBOARDING.md).
+
 Run a standalone household DNS filter on Linux with a local dashboard, persistent device rules, IST schedules, automatically refreshed feeds and optional Pi-hole or AdGuard Home integration. Start from a checkout with Go 1.24+.
 
 ```sh

@@ -1,0 +1,65 @@
+# Linux host networking preserves the source IP seen by HomeShield.
+services:
+  homeshield:
+    image: homeshield-service:local
+    build:
+      context: ..
+      target: service
+    network_mode: host
+    depends_on: [unbound]
+    environment:
+      HS_BIND: "${HS_BIND:-127.0.0.1}"
+      HS_CLIENTS: "${HS_CLIENTS:-}"
+      HS_HOST: "${HS_HOST:-}"
+      HS_ADMIN_PORT: "${HS_ADMIN_PORT:-8181}"
+      HS_DNS_PORT: "${HS_DNS_PORT:-5354}"
+      HS_DOT_PORT: "${HS_DOT_PORT:-8853}"
+      HS_DOH_PORT: "${HS_DOH_PORT:-8443}"
+      HS_UPSTREAM: "127.0.0.1:5335"
+    command: ["/app/bin/core", "-home", "/app/state"]
+    volumes:
+      - settings:/app/state
+    restart: unless-stopped
+  unbound:
+    pull_policy: never
+    image: homeshield-service:local
+    network_mode: host
+    command: ["unbound", "-d", "-c", "/etc/homeshield-unbound.conf"]
+    volumes:
+      - ./container/unbound.conf:/etc/homeshield-unbound.conf:ro
+    restart: unless-stopped
+  adguard:
+    profiles: [adguard]
+    image: adguard/adguardhome@sha256:bf07bd1fcdc47c4b5878897442d77ff8ed103de9cbe65c6b1d868829bf86d152
+    network_mode: host
+    depends_on: [homeshield]
+    environment:
+      FRONTEND_IP: "${HS_BIND:-127.0.0.1}"
+      FRONTEND_PORT: "${FRONTEND_PORT:-5353}"
+      HOMESHIELD_PORT: "${HS_DNS_PORT:-5354}"
+    volumes:
+      - ./AdGuardHome.yaml:/initial.yaml:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        sed -e "s/0[.]0[.]0[.]0/$$FRONTEND_IP/" -e "s/port: 53$$/port: $$FRONTEND_PORT/" -e "s/127[.]0[.]0[.]1:15535/$$FRONTEND_IP:$$HOMESHIELD_PORT/" /initial.yaml > /opt/adguardhome/conf/AdGuardHome.yaml
+        exec /opt/adguardhome/AdGuardHome -c /opt/adguardhome/conf/AdGuardHome.yaml -w /opt/adguardhome/work --no-check-update
+    restart: unless-stopped
+  pihole:
+    profiles: [pihole]
+    image: pihole/pihole@sha256:66c798d79a95c2691f280329c3611dba1746117c61c9f331907ca35a06a52778
+    network_mode: host
+    depends_on: [homeshield]
+    environment:
+      FTLCONF_dns_upstreams: "${HS_BIND:-127.0.0.1}#${HS_DNS_PORT:-5354}"
+      FTLCONF_dns_port: "${FRONTEND_PORT:-5353}"
+      FTLCONF_dns_listeningMode: NONE
+      FTLCONF_misc_dnsmasq_lines: "bind-interfaces;listen-address=${HS_BIND:-127.0.0.1}"
+      FTLCONF_dns_queryLogging: "false"
+      FTLCONF_dns_cache_size: "0"
+      FTLCONF_database_maxDBdays: "0"
+      FTLCONF_webserver_port: ""
+      FTLCONF_ntp_sync_active: "false"
+    restart: unless-stopped
+volumes:
+  settings:
